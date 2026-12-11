@@ -95,9 +95,26 @@ const ITEMS = {
   key_ruby: { id: 'key_ruby', name: 'Ruby Key', emoji: '🔑', slot: 'key', keyColor: 'ruby', col: '#ff445c', glow: 'glowRuby', desc: 'Unlocks Ruby Metal Vault (2× Relic!)' },
   key_cobalt: { id: 'key_cobalt', name: 'Cobalt Key', emoji: '🔑', slot: 'key', keyColor: 'cobalt', col: '#3cb8ff', glow: 'glowCyan', desc: 'Unlocks Cobalt Metal Vault (2× Relic!)' },
   key_emerald: { id: 'key_emerald', name: 'Emerald Key', emoji: '🔑', slot: 'key', keyColor: 'emerald', col: '#42f584', glow: 'glowGreen', desc: 'Unlocks Emerald Metal Vault (2× Relic!)' },
-  fp_orb: { id: 'fp_orb', name: 'Eagle Eye Orb', emoji: '👁️', slot: 'view', col: '#d58cff', glow: 'glowPurple', desc: 'Toggle 3D First-Person View!' },
+  fp_orb: { id: 'fp_orb', name: 'Eagle Eye Orb', emoji: '👁️', slot: 'view', minLvl: 1, col: '#d58cff', glow: 'glowPurple', desc: 'Toggle 3D First-Person View!' },
+  chrono_orb: { id: 'chrono_orb', name: 'Chrono Prism', emoji: '⏳', slot: 'anomaly', minLvl: 1, col: '#60d8ff', glow: 'glowCyan', desc: '10s Bullet-Time (25% world speed!)' },
+  clone_orb: { id: 'clone_orb', name: 'Shadow Clone', emoji: '👥', slot: 'anomaly', minLvl: 2, col: '#5ee8ff', glow: 'glowCyan', desc: '10s decoy clone baits the dragon!' },
+  titan_orb: { id: 'titan_orb', name: 'Colossus Core', emoji: '🦖', slot: 'anomaly', minLvl: 2, col: '#ffaa38', glow: 'glowOrange', desc: '11s 3× Titan: stomp chests & bash dragon!' },
+  grapple_orb: { id: 'grapple_orb', name: 'Lava Grapple', emoji: '🪝', slot: 'anomaly', minLvl: 3, col: '#7cf4ff', glow: 'glowCyan', desc: '14s Dash zips 280px across lava chasms!' },
+  drone_orb: { id: 'drone_orb', name: 'Orbital Drone', emoji: '🛰️', slot: 'anomaly', minLvl: 4, col: '#5effb8', glow: 'glowGreen', desc: 'Satellite view: drop 3 Orbital Laser Strikes!' },
+  mirror_orb: { id: 'mirror_orb', name: 'Mirror Rift', emoji: '🪞', slot: 'anomaly', minLvl: 4, col: '#d58cff', glow: 'glowPurple', desc: '12s flipped dimension + 2× damage!' },
+  rider_orb: { id: 'rider_orb', name: 'Wyrm Saddle', emoji: '🐉', slot: 'anomaly', minLvl: 5, col: '#ff6a46', glow: 'glowRuby', desc: '11s ride the dragon & blast scales point-blank!' },
+  swap_orb: { id: 'swap_orb', name: 'Soul-Swap Relic', emoji: '🔥', slot: 'anomaly', minLvl: 6, col: '#ffe04d', glow: 'glowGold', desc: '11s BE THE DRAGON & roast ⛩️ Shrines for relics!' },
 };
 const TACTICAL_IDS = ['bomb', 'frost_nova', 'fury_elixir'];
+const ANOMALY_ORB_IDS = ['chrono_orb', 'clone_orb', 'titan_orb', 'grapple_orb', 'drone_orb', 'mirror_orb', 'rider_orb', 'swap_orb'];
+function unlockedAnomalies(lvl) {
+  const n = Math.max(1, lvl | 0);
+  return ANOMALY_ORB_IDS.filter((id) => (ITEMS[id].minLvl || 1) <= n);
+}
+function signatureOrbForLevel(lvl) {
+  const map = { 1: 'chrono_orb', 2: 'titan_orb', 3: 'grapple_orb', 4: 'drone_orb', 5: 'rider_orb' };
+  return map[lvl] || 'swap_orb';
+}
 
 // ============================================================ stats
 const DEFAULT_STATS = () => ({
@@ -205,6 +222,12 @@ function sfx(name) {
     case 'slam': noise(0.38, 0.14); tone(75, 0.38, 'sawtooth', 0.12, 28); tone(120, 0.22, 'triangle', 0.08, 35); break;
     case 'fireball': noise(0.15, 0.06); tone(320, 0.18, 'sawtooth', 0.055, 130); break;
     case 'bridge': noise(0.22, 0.045); tone(95, 0.26, 'sawtooth', 0.045, 58); break;
+    case 'chrono': tone(780, 0.34, 'sine', 0.075, 190); tone(520, 0.38, 'triangle', 0.05, 120, 0.05); break;
+    case 'laser': noise(0.26, 0.11); tone(1400, 0.28, 'sawtooth', 0.08, 160); tone(220, 0.3, 'sine', 0.08, 55); break;
+    case 'grapple': tone(920, 0.09, 'square', 0.05, 1520); tone(460, 0.15, 'triangle', 0.05, 1180, 0.04); break;
+    case 'eclipse': tone(140, 0.55, 'sine', 0.08, 55); noise(0.32, 0.05); break;
+    case 'titan': tone(110, 0.35, 'sawtooth', 0.09, 220); tone(75, 0.35, 'triangle', 0.08, 45, 0.06); break;
+    case 'swap': [330, 495, 660, 990].forEach((f, i) => tone(f, 0.14, 'sawtooth', 0.06, null, i * 0.05)); break;
   }
 }
 
@@ -323,9 +346,13 @@ function isSolidTile(M, tx, ty, allowBridgeGap) {
   if (tx < 0 || ty < 0 || tx >= M.tw || ty >= M.th) return false;
   const idx = ty * M.tw + tx;
   if (M.solid[idx] !== 1) return false;
-  if (!allowBridgeGap && M.bridgeMap) {
-    const bi = M.bridgeMap[idx];
-    if (bi >= 0 && M.bridges[bi].open) return false;
+  if (!allowBridgeGap) {
+    if (M.bridgeMap) {
+      const bi = M.bridgeMap[idx];
+      if (bi >= 0 && M.bridges[bi].open) return false;
+    }
+    // Rising Magma Flood: connecting corridors flood, only 2x2 main junctions stay dry islands!
+    if (typeof G !== 'undefined' && G.fx && G.fx.floodT > 0 && ((tx & 3) >= 2 || (ty & 3) >= 2)) return false;
   }
   return true;
 }
@@ -495,6 +522,15 @@ function renderMap(M) {
 // ============================================================ game state
 const cv = $('game'), ctx = cv.getContext('2d', { alpha: false });
 let cw = 800, ch = 600, dpr = 1, zoom = 1;
+function makeDefaultFx() {
+  return {
+    chronoT: 0, eclipseT: 0, titanT: 0, grappleT: 0, mirrorT: 0, riderT: 0,
+    floodWarn: 0, floodT: 0, eclipseDone: false, floodDone: false,
+    clone: null, grappleLine: null, stompCd: 0,
+    drone: { active: false, t: 0, shots: 0, strikes: [], exitT: 0 },
+    swap: { active: false, t: 0, totems: [], earned: 0, fireCd: 0 },
+  };
+}
 const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
@@ -503,6 +539,7 @@ const G = {
   cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
   fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null },
+  fx: makeDefaultFx(),
   debug: {},
 };
 try { G.bestLevel = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); } catch (e) { /* ignore */ }
@@ -611,7 +648,9 @@ function newGame(isPreview, carryOver) {
   G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5;
   G.chestTimer = 17; G.pickupTimer = 11; G.segDropCounter = 0; G.farTimer = 0; G.won = false;
   G.fp = { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null };
+  G.fx = makeDefaultFx();
   const fb = $('fpbadge'); if (fb) fb.classList.remove('on');
+  const fxb = $('fxbadge'); if (fxb) fxb.classList.remove('on');
 
   const D = {
     segs: [], segCount, paletteIdx: lcfg.paletteIdx, theme: lcfg.theme,
@@ -784,11 +823,36 @@ function unlockMetalChest(ch) {
   return true;
 }
 
-// ------------------------------------------------------------ first-person mode toggle
+// ------------------------------------------------------------ first-person & anomaly twists engine
+function exitExclusiveModes(keep) {
+  const fx = G.fx, P = G.player, M = G.M;
+  if (keep !== 'fp' && G.fp.active) {
+    G.fp.active = false; G.fp.t = 0; G.fp.target = null;
+    const fb = $('fpbadge'); if (fb) fb.classList.remove('on');
+  }
+  if (keep !== 'drone' && fx.drone.active) {
+    fx.drone.active = false; fx.drone.t = 0; fx.drone.shots = 0; fx.drone.exitT = 0;
+  }
+  if (keep !== 'rider' && fx.riderT > 0) {
+    fx.riderT = 0;
+    if (P && M) {
+      const nn = nearestNode(M, P.x, P.y);
+      P.x = nodeX(M, nn); P.y = nodeY(M, nn);
+      P.invul = Math.max(P.invul, 1.4);
+      G.rings.push({ x: P.x, y: P.y, r: 6, max: 62, life: 0.35, maxLife: 0.35, col: '255,150,90' });
+    }
+  }
+  if (keep !== 'swap' && fx.swap.active) {
+    fx.swap.active = false; fx.swap.t = 0; fx.swap.totems.length = 0;
+    if (P) P.invul = Math.max(P.invul, 1.2);
+  }
+}
+
 function toggleFirstPerson(force) {
   const P = G.player;
   const next = force === undefined ? !G.fp.active : !!force;
   if (next) {
+    exitExclusiveModes('fp');
     G.fp.active = true;
     G.fp.t = G.fp.dur;
     G.fp.target = null;
@@ -819,9 +883,322 @@ function toggleFirstPerson(force) {
   return G.fp.active;
 }
 
+function triggerAnomaly(id) {
+  const fx = G.fx, P = G.player, D = G.dragon, M = G.M;
+  if (!P || !D || !M) return false;
+  const k = id.replace('_orb', '');
+  if (k === 'chrono') {
+    fx.chronoT = 10;
+    sfx('chrono');
+    banner('⏳ BULLET-TIME! (10s — WORLD AT 25% SPEED!)', 2.2);
+    G.rings.push({ x: P.x, y: P.y, r: 8, max: 130, life: 0.45, maxLife: 0.45, col: '95,215,255' });
+    return true;
+  }
+  if (k === 'clone') {
+    const startN = nearestNode(M, P.x, P.y);
+    const nb = M.adj[startN];
+    const nextN = nb.length ? nb[(Math.random() * nb.length) | 0] : startN;
+    fx.clone = { x: P.x, y: P.y, life: 10, max: 10, at: startN, to: nextN, fireCd: 0.25, walk: 0, aim: P.aim || 0 };
+    sfx('fp');
+    banner('👥 SHADOW CLONE DEPLOYED! (10s — BAITS THE DRAGON!)', 2.2);
+    burst(P.x, P.y, 14, 22, ['#5ee8ff', '#d8fcff', '#2596ff'], 160, 0.55, 3, -20, true);
+    return true;
+  }
+  if (k === 'titan') {
+    fx.titanT = 11; fx.stompCd = 0;
+    sfx('titan'); shake(7);
+    banner('🦖 TITAN MODE! (11s — STOMP CHESTS & BASH THE DRAGON!)', 2.2);
+    G.rings.push({ x: P.x, y: P.y, r: 10, max: 110, life: 0.45, maxLife: 0.45, col: '255,175,55' });
+    return true;
+  }
+  if (k === 'grapple') {
+    fx.grappleT = 14; P.dashCd = 0;
+    sfx('grapple');
+    banner('🪝 LAVA GRAPPLE-HOOK! (14s — DASH ZIPS 280px ACROSS CHASMS!)', 2.3);
+    G.rings.push({ x: P.x, y: P.y, r: 6, max: 76, life: 0.35, maxLife: 0.35, col: '125,245,255' });
+    return true;
+  }
+  if (k === 'eclipse') {
+    fx.eclipseT = 14; fx.eclipseDone = true;
+    sfx('eclipse');
+    banner('🔦 VOLCANIC ECLIPSE! (14s — WATCH FOR GLOWING EYES!)', 2.4);
+    return true;
+  }
+  if (k === 'drone') {
+    exitExclusiveModes('drone');
+    fx.drone = { active: true, t: 10, shots: 3, strikes: [], exitT: 0 };
+    sfx('fp');
+    banner('🛰️ ORBITAL DRONE ONLINE! CLICK OR PRESS SPACE FOR 3 LASER STRIKES!', 2.8);
+    return true;
+  }
+  if (k === 'mirror') {
+    fx.mirrorT = 12;
+    sfx('fp');
+    banner('🪞 MIRROR DIMENSION! (12s — FLIPPED WORLD · 2× DAMAGE!)', 2.4);
+    G.rings.push({ x: P.x, y: P.y, r: 8, max: 120, life: 0.45, maxLife: 0.45, col: '215,140,255' });
+    return true;
+  }
+  if (k === 'flood') {
+    fx.floodWarn = 2.4; fx.floodDone = true;
+    sfx('roar'); shake(6);
+    banner('🌋 MAGMA FLOOD INCOMING — REACH A JUNCTION ISLAND!', 2.4);
+    return true;
+  }
+  if (k === 'rider') {
+    exitExclusiveModes('rider');
+    fx.riderT = 11;
+    sfx('roar'); shake(6);
+    banner('🐉 DRAGON-RIDER! (11s — SURF THE WYRM & BLAST SCALES!)', 2.4);
+    return true;
+  }
+  if (k === 'swap') {
+    exitExclusiveModes('swap');
+    const totems = [];
+    const dNode = nearestNode(M, D.x, D.y);
+    const dDist = bfsDist(M, dNode);
+    const cands = [];
+    for (let id = 0; id < M.N; id++) if (dDist[id] >= 3) cands.push(id);
+    for (let i = cands.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
+    for (const id of cands) {
+      if (totems.length >= 3) break;
+      const tx = nodeX(M, id), ty = nodeY(M, id);
+      if (totems.every((o) => hyp(o.x - tx, o.y - ty) > 160)) totems.push({ x: tx, y: ty, alive: true, phase: Math.random() * TAU });
+    }
+    fx.swap = { active: true, t: 11, totems, earned: 0, fireCd: 0 };
+    if (D.flight.mode !== 'ground') landDragonAt(D, nearestNode(M, D.x, D.y), true);
+    D.stunT = 0; D.flight.mode = 'ground';
+    sfx('swap'); shake(7);
+    banner('🔥 SOUL-SWAP! YOU ARE THE DRAGON — ROAST ⛩️ SHRINES FOR RELICS!', 2.8);
+    return true;
+  }
+  return false;
+}
+
+function fireDroneStrike(wx, wy) {
+  const dr = G.fx.drone, D = G.dragon, lcfg = curLvl();
+  if (!dr.active || dr.shots <= 0) return false;
+  dr.shots--;
+  const rad = 112;
+  const dmg = (180 + lcfg.level * 55) * G.stats.dragonDamageMult * (G.fx.mirrorT > 0 ? 2 : 1);
+  dr.strikes.push({ x: wx, y: wy, life: 0.65, max: 0.65, r: rad });
+  sfx('laser'); shake(11);
+  G.rings.push({ x: wx, y: wy, r: 10, max: rad + 20, life: 0.45, maxLife: 0.45, col: '115,255,220' });
+  burst(wx, wy, 20, 38, ['#7affd4', '#ffffff', '#38d8ff', '#ffe066'], 260, 0.75, 3.8, 220, true);
+  addText(wx, wy - 20, '🛰️ ORBITAL STRIKE!', '#8cffdf', 19);
+  for (const s of D.segs) {
+    if (s.alive && hyp(s.x - wx, s.y - wy) <= rad + s.r) damageSeg(s, dmg, { col: '#8cffdf' });
+  }
+  for (const c of G.chests.slice()) {
+    if (!c.locked && hyp(c.x - wx, c.y - wy) <= rad + c.r) damageChest(c, dmg * 0.8);
+  }
+  for (let i = G.fireballs.length - 1; i >= 0; i--) {
+    if (hyp(G.fireballs[i].x - wx, G.fireballs[i].y - wy) <= rad + 50) G.fireballs.splice(i, 1);
+  }
+  if (dr.shots <= 0) dr.exitT = 0.55;
+  return true;
+}
+
+function spawnSwapFireball() {
+  const D = G.dragon, sw = G.fx.swap;
+  if (!sw.active || sw.fireCd > 0) return false;
+  sw.fireCd = 0.35;
+  const [ix, iy] = inputVector();
+  const a = (hyp(ix, iy) > 0.1) ? Math.atan2(iy, ix) : Math.atan2(D.dir.y, D.dir.x);
+  G.fireballs.push({
+    x: D.x + Math.cos(a) * 26, y: D.y + Math.sin(a) * 26,
+    vx: Math.cos(a) * 420, vy: Math.sin(a) * 420,
+    r: 13, life: 1.6, dmg: 0, friendly: true, trail: [],
+  });
+  sfx('fireball'); shake(3);
+  return true;
+}
+
+function roastShrine(totem) {
+  if (!totem.alive) return;
+  totem.alive = false;
+  G.fx.swap.earned++;
+  G.opened++; G.pending++; G.pendingQueue.push(1);
+  sfx('unlock'); shake(7);
+  burst(totem.x, totem.y, 20, 40, ['#ffe04d', '#fff8c0', '#ff8c20', '#ffffff'], 250, 0.9, 3.8, 280, true);
+  G.rings.push({ x: totem.x, y: totem.y, r: 8, max: 96, life: 0.45, maxLife: 0.45, col: '255,225,90' });
+  addText(totem.x, totem.y - 18, '⛩️ SHRINE ROASTED! +1 RELIC', '#ffe866', 19);
+}
+
+function updateAnomalies(dt) {
+  const fx = G.fx, P = G.player, D = G.dragon, M = G.M, lcfg = curLvl();
+  if (!P || !D || !M) return;
+
+  if (fx.chronoT > 0) fx.chronoT = Math.max(0, fx.chronoT - dt);
+  if (fx.eclipseT > 0) fx.eclipseT = Math.max(0, fx.eclipseT - dt);
+  if (fx.titanT > 0) fx.titanT = Math.max(0, fx.titanT - dt);
+  if (fx.grappleT > 0) fx.grappleT = Math.max(0, fx.grappleT - dt);
+  if (fx.mirrorT > 0) fx.mirrorT = Math.max(0, fx.mirrorT - dt);
+  if (fx.stompCd > 0) fx.stompCd = Math.max(0, fx.stompCd - dt);
+  if (fx.grappleLine) { fx.grappleLine.life -= dt; if (fx.grappleLine.life <= 0) fx.grappleLine = null; }
+
+  // Automatic spaced mid-level Arena Events (Level 3+ Eclipse, Level 5+ Magma Flood)
+  if (G.grace <= 0 && D.aliveCount > 6) {
+    const hpFrac = dragonHpFrac(D);
+    if (lcfg.level >= 3 && !fx.eclipseDone && hpFrac <= 0.58 && !fx.drone.active && !fx.swap.active) {
+      triggerAnomaly('eclipse');
+    }
+    if (lcfg.level >= 5 && !fx.floodDone && hpFrac <= 0.50 && !fx.drone.active && !fx.swap.active) {
+      triggerAnomaly('flood');
+    }
+  }
+
+  // Rising Magma Flood warning -> active phase -> safe island bounce
+  if (fx.floodWarn > 0) {
+    fx.floodWarn -= dt;
+    if (fx.floodWarn <= 0) {
+      fx.floodT = 11;
+      sfx('slam'); shake(9);
+      banner('🌋 MAGMA FLOOD! DASH BETWEEN JUNCTION ISLANDS! (11s)', 2.4);
+    }
+  } else if (fx.floodT > 0) {
+    fx.floodT = Math.max(0, fx.floodT - dt);
+    if (!P.dead && P.dashT <= 0 && fx.riderT <= 0 && !fx.swap.active && !fx.drone.active && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
+      const nn = nearestNode(M, P.x, P.y);
+      const sx = P.x, sy = P.y;
+      P.x = nodeX(M, nn); P.y = nodeY(M, nn);
+      if (P.dashInvul > 0) {
+        addText(P.x, P.y - 36, '💨 ISLAND HOP!', '#7cf4ff', 15);
+      } else {
+        hurtPlayer(Math.round(18 * lcfg.dmgMult));
+        burst(sx, sy, 6, 18, ['#ff6014', '#ffe066'], 170, 0.5, 3, 200, true);
+        addText(P.x, P.y - 36, '🌋 LAVA SURGE!', '#ff8833', 16);
+      }
+    }
+  }
+
+  // Shadow Clone Decoy AI
+  if (fx.clone) {
+    const cl = fx.clone;
+    cl.life -= dt; cl.walk += dt * 13; cl.fireCd -= dt;
+    const tx = nodeX(M, cl.to), ty = nodeY(M, cl.to);
+    const dx = tx - cl.x, dy = ty - cl.y, dist = hyp(dx, dy);
+    const sp = G.stats.moveSpeed * 1.15;
+    if (dist < sp * dt + 2) {
+      cl.x = tx; cl.y = ty; cl.at = cl.to;
+      const nb = M.adj[cl.at];
+      if (nb.length) {
+        // Pick corridor moving away from dragon head so the dragon gets kited on a wild goose chase!
+        let best = nb[0], bd = -1;
+        for (const n of nb) {
+          const nd = hyp(nodeX(M, n) - D.x, nodeY(M, n) - D.y) + Math.random() * 40;
+          if (nd > bd) { bd = nd; best = n; }
+        }
+        cl.to = best;
+      }
+    } else if (dist > 0.01) {
+      cl.x += (dx / dist) * sp * dt; cl.y += (dy / dist) * sp * dt;
+    }
+    const h = D.segs[D.leader];
+    if (h && h.alive) {
+      cl.aim = Math.atan2(h.y - cl.y, h.x - cl.x);
+      if (cl.fireCd <= 0 && hyp(h.x - cl.x, h.y - cl.y) < G.stats.range) {
+        cl.fireCd = 0.42;
+        G.bullets.push({
+          x: cl.x + Math.cos(cl.aim) * 10, y: cl.y + Math.sin(cl.aim) * 10, z: 15, a: cl.aim,
+          spd: G.stats.bulletSpeed, dmg: G.stats.damage * 0.75, crit: false, r: 4, left: G.stats.range,
+          pierce: 0, bounce: 0, hit: [], trail: [],
+        });
+      }
+    }
+    if (cl.life <= 0) {
+      burst(cl.x, cl.y, 14, 18, ['#5ee8ff', '#ffffff'], 150, 0.5, 2.8, 120, true);
+      fx.clone = null;
+    }
+  }
+
+  // Titan Mode: stomp wooden chests & shoulder-bash dragon segments!
+  if (fx.titanT > 0 && !P.dead && !fx.swap.active && !fx.drone.active) {
+    for (const c of G.chests.slice()) {
+      if (!c.locked && hyp(c.x - P.x, c.y - P.y) < c.r + PR * 2.5) {
+        shake(6); openChest(c);
+      }
+    }
+    if (fx.stompCd <= 0) {
+      for (const s of D.segs) {
+        if (!s.alive || (s.z || 0) >= 30) continue;
+        if (hyp(s.x - P.x, s.y - P.y) < s.r + PR * 2.4) {
+          fx.stompCd = 0.28;
+          const stompDmg = (65 + lcfg.level * 22) * G.stats.dragonDamageMult;
+          damageSeg(s, stompDmg, { label: '🦖', col: '#ffbe4a' });
+          if (D.flight.mode === 'ground') D.kb = Math.min(60, D.kb + 38);
+          shake(8); sfx('slam');
+          G.rings.push({ x: s.x, y: s.y, r: 6, max: 66, life: 0.3, maxLife: 0.3, col: '255,180,65' });
+          break;
+        }
+      }
+    }
+  }
+
+  // Dragon-Rider Saddle: surf the dragon's neck, smash nearby wooden chests, rapid point-blank blasts!
+  if (fx.riderT > 0) {
+    let mount = D.segs[Math.min(D.segs.length - 1, D.leader + 2)];
+    if (!mount || !mount.alive) mount = D.segs[D.leader];
+    if (mount && mount.alive) {
+      P.x = mount.x; P.y = mount.y; P.invul = Math.max(P.invul, 0.2);
+      for (const c of G.chests.slice()) {
+        if (!c.locked && hyp(c.x - P.x, c.y - P.y) < 76) openChest(c);
+      }
+    }
+    if (fx.riderT <= dt) {
+      exitExclusiveModes();
+      banner('🐉 VAULTED OFF THE WYRM!', 1.5);
+    } else {
+      fx.riderT -= dt;
+    }
+  }
+
+  // Orbital Drone Strike view countdown & beam animations
+  const dr = fx.drone;
+  for (let i = dr.strikes.length - 1; i >= 0; i--) {
+    dr.strikes[i].life -= dt;
+    if (dr.strikes[i].life <= 0) dr.strikes.splice(i, 1);
+  }
+  if (dr.active) {
+    dr.t -= dt;
+    P.invul = Math.max(P.invul, 0.2);
+    if (dr.exitT > 0) {
+      dr.exitT -= dt;
+      if (dr.exitT <= 0) { dr.active = false; banner('🛰️ ORBITAL UPLINK CLOSED', 1.4); }
+    } else if (dr.t <= 0) {
+      // Auto-fire any remaining shot onto dragon head before exiting so player never wastes it!
+      if (dr.shots > 0 && D.segs[D.leader] && D.segs[D.leader].alive) fireDroneStrike(D.segs[D.leader].x, D.segs[D.leader].y);
+      dr.active = false;
+      banner('🛰️ ORBITAL UPLINK CLOSED', 1.4);
+    }
+  }
+
+  // Soul-Swap ("Be the Dragon"): check dragon head & friendly fireballs roasting ⛩️ Golden Shrines
+  const sw = fx.swap;
+  if (sw.active) {
+    sw.t -= dt;
+    sw.fireCd = Math.max(0, sw.fireCd - dt);
+    P.invul = Math.max(P.invul, 0.25);
+    // Dragon head touching a Golden Shrine roasts it!
+    for (const tm of sw.totems) {
+      if (!tm.alive) continue;
+      if (hyp(D.x - tm.x, D.y - tm.y) < HEAD_R + 24) roastShrine(tm);
+    }
+    // Auto-breathe fire if shrine is straight ahead
+    if (sw.fireCd <= 0 && sw.totems.some((tm) => tm.alive && hyp(tm.x - D.x, tm.y - D.y) < 220)) {
+      spawnSwapFireball();
+    }
+    const remaining = sw.totems.filter((tm) => tm.alive).length;
+    if (sw.t <= 0 || remaining === 0) {
+      const gained = sw.earned;
+      exitExclusiveModes();
+      banner(gained > 0 ? `🔥 BACK IN BODY! (+${gained} SHRINE RELIC${gained > 1 ? 'S' : ''}!)` : '🔥 SOUL-SWAP ENDED!', 2.2);
+    }
+  }
+}
+
 // ------------------------------------------------------------ pickups & active items
 function spawnPickup(x, y, id, force) {
-  if (!ITEMS[id] || (!force && G.pickups.length >= 14)) return null;
+  if (!ITEMS[id] || (!force && G.pickups.length >= 16)) return null;
   let px = x, py = y;
   if (!walkable(G.M, px, py)) { const nn = nearestNode(G.M, px, py); px = nodeX(G.M, nn); py = nodeY(G.M, nn); }
   const pk = { x: px, y: py, id, born: G.time, phase: Math.random() * TAU };
@@ -833,7 +1210,7 @@ function placeInitialPickups(rng) {
   const spots = G.chestSpots.slice();
   for (let i = spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
   const P = G.player;
-  // Spawn 1 guaranteed Eagle Eye Orb reasonably close so players can discover 3D First-Person early!
+  // 1) Guaranteed Eagle Eye Orb (1st-Person) reasonably close so players can always enjoy 3D FP!
   let orbPlaced = false;
   for (const s of spots) {
     const d = hyp(s.x - P.x, s.y - P.y);
@@ -842,22 +1219,35 @@ function placeInitialPickups(rng) {
   if (!orbPlaced) {
     for (const s of spots) { if (spotFree(s.x, s.y, 140, 55)) { spawnPickup(s.x, s.y, 'fp_orb', true); break; } }
   }
-  const plan = ['potion', 'potion', TACTICAL_IDS[(rng() * TACTICAL_IDS.length) | 0]];
+  // 2) Guaranteed Signature Anomaly Orb for this level (spaced progression Levels 1..6+) + potions/tactical!
+  const sigOrb = signatureOrbForLevel(G.level);
+  const pool = unlockedAnomalies(G.level).filter((id) => id !== sigOrb);
+  const extraOrb = pool.length && G.level >= 2 ? pool[(rng() * pool.length) | 0] : null;
+  const plan = [sigOrb, 'potion', 'potion', TACTICAL_IDS[(rng() * TACTICAL_IDS.length) | 0]];
+  if (extraOrb) plan.splice(1, 0, extraOrb);
   let idx = 0;
   for (const s of spots) {
     if (idx >= plan.length) break;
-    if (spotFree(s.x, s.y, 170, 55)) { spawnPickup(s.x, s.y, plan[idx++], true); }
+    if (spotFree(s.x, s.y, 170, 55) && !G.pickups.some((pk) => hyp(pk.x - s.x, pk.y - s.y) < 65)) {
+      spawnPickup(s.x, s.y, plan[idx++], true);
+    }
   }
 }
 function spawnMapPickup() {
   const spots = G.chestSpots; if (!spots.length) return false;
   const nonKeyCount = G.pickups.filter((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot !== 'key').length;
-  if (nonKeyCount >= 5) return false;
-  const hasOrb = G.pickups.some((pk) => pk.id === 'fp_orb');
+  if (nonKeyCount >= 6) return false;
+  const hasFp = G.pickups.some((pk) => pk.id === 'fp_orb');
+  const hasAnom = G.pickups.some((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot === 'anomaly');
+  const pool = unlockedAnomalies(G.level);
   for (let t = 0; t < 24; t++) {
     const s = spots[(Math.random() * spots.length) | 0];
     if (spotFree(s.x, s.y, 200, 60)) {
-      const id = (!hasOrb && Math.random() < 0.38) ? 'fp_orb' : (Math.random() < 0.58 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
+      let id;
+      const r = Math.random();
+      if (!hasFp && r < 0.24) id = 'fp_orb';
+      else if (!hasAnom && pool.length && r < 0.54) id = pool[(Math.random() * pool.length) | 0];
+      else id = Math.random() < 0.58 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0];
       spawnPickup(s.x, s.y, id, true);
       return true;
     }
@@ -875,6 +1265,9 @@ function giveItem(id) {
   if (it.slot === 'view') {
     toggleFirstPerson();
     return true;
+  }
+  if (it.slot === 'anomaly') {
+    return triggerAnomaly(id);
   }
   if (it.slot === 'potion') {
     if (P.potions >= it.max) {
@@ -1058,8 +1451,29 @@ function distField(M, srcs) {
   return d;
 }
 function chooseNext(D) {
-  const M = G.M, P = G.player;
-  const d = distField(M, playerSources(M, P.x, P.y));
+  const M = G.M, P = G.player, fx = G.fx;
+  // Soul-Swap ("Be the Dragon"): player's WASD directly steers the dragon at intersections!
+  if (fx && fx.swap && fx.swap.active) {
+    const [ix, iy] = inputVector();
+    const hasIn = hyp(ix, iy) > 0.15;
+    let best = -1, bv = -1e9;
+    for (const n of M.adj[D.at]) {
+      const dx = nodeX(M, n) - D.x, dy = nodeY(M, n) - D.y, l = hyp(dx, dy) || 1;
+      const ux = dx / l, uy = dy / l;
+      let sc;
+      if (hasIn) sc = ux * ix + uy * iy + (n === D.from ? -0.35 : 0);
+      else sc = ux * D.dir.x + uy * D.dir.y + (n === D.from ? -1.5 : 0);
+      if (sc > bv) { bv = sc; best = n; }
+    }
+    if (best < 0) return false;
+    const nx = nodeX(M, best) - D.x, ny = nodeY(M, best) - D.y;
+    const dir = { x: Math.sign(nx) * (Math.abs(nx) > 0 ? 1 : 0), y: Math.sign(ny) * (Math.abs(ny) > 0 ? 1 : 0) };
+    if (dir.x !== D.dir.x || dir.y !== D.dir.y) D.trail.push({ x: D.x, y: D.y, z: 0, s: D.sHead });
+    D.dir = dir; D.from = D.at; D.to = best; D.at = -1;
+    return true;
+  }
+  const tgt = (fx && fx.clone) ? fx.clone : P;
+  const d = distField(M, playerSources(M, tgt.x, tgt.y));
   if (d[D.at] <= 40) return false;
   let best = -1, bv = 1e18;
   for (const n of M.adj[D.at]) {
@@ -1481,7 +1895,20 @@ function updateFireballsAndHazards(dt) {
     f.x += f.vx * dt; f.y += f.vy * dt;
     f.trail.push(f.x, f.y); if (f.trail.length > 16) f.trail.splice(0, 2);
     if (Math.random() < dt * 28) burst(f.x, f.y, 16, 1, ['#ffaa20', '#ff4010'], 35, 0.25, 2.4, -20, true);
-    if (!P.dead && hyp(f.x - P.x, f.y - P.y) < f.r + PR) {
+    if (f.friendly) {
+      let hit = false;
+      if (G.fx && G.fx.swap && G.fx.swap.active) {
+        for (const tm of G.fx.swap.totems) {
+          if (tm.alive && hyp(f.x - tm.x, f.y - tm.y) < f.r + 24) { roastShrine(tm); hit = true; break; }
+        }
+      }
+      if (!hit) {
+        for (const c of G.chests.slice()) {
+          if (!c.locked && hyp(f.x - c.x, f.y - c.y) < f.r + c.r) { openChest(c); hit = true; break; }
+        }
+      }
+      if (hit) { G.fireballs.splice(i, 1); continue; }
+    } else if (!P.dead && hyp(f.x - P.x, f.y - P.y) < f.r + PR) {
       if (P.dashInvul > 0) {
         triggerCloseCall();
       } else {
@@ -1632,9 +2059,9 @@ function pickFirstPersonTarget() {
   return best;
 }
 function spawnBullet(a) {
-  const P = G.player, st = G.stats;
+  const P = G.player, st = G.stats, fx = G.fx;
   const crit = Math.random() < st.critChance;
-  const furyMult = P.furyT > 0 ? 1.4 : 1;
+  const furyMult = (P.furyT > 0 ? 1.4 : 1) * (fx && fx.mirrorT > 0 ? 2 : 1) * (fx && fx.titanT > 0 ? 1.5 : 1);
   G.bullets.push({
     x: P.x + Math.cos(a) * 12, y: P.y + Math.sin(a) * 12, z: 15, a, spd: st.bulletSpeed,
     dmg: st.damage * furyMult * (crit ? st.critMult : 1), crit, r: 4 * st.bulletSize, left: st.range + 24,
@@ -1763,12 +2190,19 @@ function inputVector() {
   if (k.a || k.arrowleft) ix -= 1; if (k.d || k.arrowright) ix += 1;
   if (k.w || k.arrowup) iy -= 1; if (k.s || k.arrowdown) iy += 1;
   if (input.joy) { ix += input.joy.vx; iy += input.joy.vy; }
+  if (G.fx && G.fx.mirrorT > 0 && !G.fp.active && !G.fx.drone.active) ix = -ix;
   const l = hyp(ix, iy); if (l > 1) { ix /= l; iy /= l; }
   return [ix, iy];
 }
 function triggerDash() {
-  const P = G.player;
-  if (!P || P.dead || G.state !== 'playing' || P.dashCd > 0) return false;
+  const P = G.player, fx = G.fx;
+  if (!P || P.dead || G.state !== 'playing') return false;
+  if (fx && fx.drone.active) {
+    const h = G.dragon && G.dragon.segs[G.dragon.leader];
+    return h && h.alive ? fireDroneStrike(h.x, h.y) : false;
+  }
+  if (fx && fx.swap.active) return spawnSwapFireball();
+  if (P.dashCd > 0) return false;
   const [ix, iy] = inputVector();
   if (G.fp.active) {
     const dir = iy > 0.35 ? -1 : 1;
@@ -1780,6 +2214,27 @@ function triggerDash() {
     else {
       const fl = hyp(P.lastDirX, P.lastDirY) || 1;
       P.dashDirX = P.lastDirX / fl; P.dashDirY = P.lastDirY / fl;
+    }
+  }
+  // Lava Grapple-Hook: zip up to 280px straight across open lava chasms to a distant walkway!
+  if (fx && fx.grappleT > 0 && fx.riderT <= 0) {
+    let bestX = null, bestY = null;
+    for (let dist = 280; dist >= 64; dist -= 12) {
+      const tx = P.x + P.dashDirX * dist, ty = P.y + P.dashDirY * dist;
+      if (circleWalkable(G.M, tx, ty, PR, false) && !obstacleBlocked(tx, ty, P.x, P.y, true)) {
+        bestX = tx; bestY = ty; break;
+      }
+    }
+    if (bestX !== null) {
+      fx.grappleLine = { x1: P.x, y1: P.y, x2: bestX, y2: bestY, life: 0.36, max: 0.36 };
+      P.afterimages.push({ x: P.x, y: P.y, life: 0.28, max: 0.28 }, { x: (P.x + bestX) * 0.5, y: (P.y + bestY) * 0.5, life: 0.24, max: 0.24 });
+      P.x = bestX; P.y = bestY;
+      P.dashInvul = 0.5; P.dashCd = 1.1;
+      sfx('grapple');
+      burst(P.x, P.y, 12, 18, ['#7cf4ff', '#ffffff', '#38b8ff'], 180, 0.4, 3, 120, true);
+      G.rings.push({ x: P.x, y: P.y, r: 4, max: 46, life: 0.28, maxLife: 0.28, col: '125,245,255' });
+      addText(P.x, P.y - 34, '🪝 GRAPPLE ZIP!', '#8cf5ff', 15);
+      return true;
     }
   }
   P.dashT = DASH_DUR; P.dashInvul = DASH_INVUL; P.dashCd = DASH_CD;
@@ -1804,10 +2259,16 @@ function obstacleBlocked(x, y, ox, oy, ignoreDragon) {
 }
 function canStand(x, y, ox, oy, ignoreDragon) { return circleWalkable(G.M, x, y, PR, !!ignoreDragon) && !obstacleBlocked(x, y, ox, oy, ignoreDragon); }
 function movePlayer(dt) {
-  const P = G.player, st = G.stats, M = G.M;
+  const P = G.player, st = G.stats, M = G.M, fx = G.fx;
+  if (fx && (fx.riderT > 0 || fx.drone.active)) { P.moving = false; return; }
   const dashing = P.dashT > 0;
   let ix, iy;
-  if (dashing) {
+  if (fx && fx.swap.active) {
+    // During Soul-Swap, the blue stickman safely auto-kites away from the dragon head!
+    const D = G.dragon;
+    const dx = P.x - D.x, dy = P.y - D.y, l = hyp(dx, dy) || 1;
+    ix = dx / l * 0.7; iy = dy / l * 0.7;
+  } else if (dashing) {
     ix = P.dashDirX; iy = P.dashDirY;
   } else if (G.fp.active) {
     const [rx, ry] = inputVector();
@@ -1818,7 +2279,7 @@ function movePlayer(dt) {
   } else {
     [ix, iy] = inputVector();
   }
-  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1);
+  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1);
   const sp = st.moveSpeed * boost;
   const dx = ix * sp * dt, dy = iy * sp * dt;
   P.moving = hyp(ix, iy) > 0.1;
@@ -1834,14 +2295,16 @@ function movePlayer(dt) {
     P.stepDustT -= dt;
     if (P.stepDustT <= 0) {
       P.stepDustT = 0.16;
-      G.parts.push({ x: P.x + rnd(-4, 4), y: P.y + rnd(-2, 2), z: 2, vx: -ix * 18 + rnd(-8, 8), vy: -iy * 12 + rnd(-6, 6), vz: rnd(12, 26), life: 0.32, max: 0.32, col: '#b8947a', size: 2.6, grav: 40, glow: false });
+      if (fx && fx.titanT > 0) shake(1.6);
+      G.parts.push({ x: P.x + rnd(-4, 4), y: P.y + rnd(-2, 2), z: 2, vx: -ix * 18 + rnd(-8, 8), vy: -iy * 12 + rnd(-6, 6), vz: rnd(12, 26), life: 0.32, max: 0.32, col: '#b8947a', size: fx && fx.titanT > 0 ? 4.5 : 2.6, grav: 40, glow: false });
     }
   }
   const ox = P.x, oy = P.y;
+  const ignoreObs = dashing || (fx && fx.titanT > 0);
   const tryAxis = (ax, amt) => {
     if (!amt) return true;
     const nx = ax === 0 ? P.x + amt : P.x, ny = ax === 1 ? P.y + amt : P.y;
-    if (canStand(nx, ny, P.x, P.y, dashing)) { P.x = nx; P.y = ny; return true; }
+    if (canStand(nx, ny, P.x, P.y, ignoreObs)) { P.x = nx; P.y = ny; return true; }
     return false;
   };
   const okx = tryAxis(0, dx), oky = tryAxis(1, dy);
@@ -1862,19 +2325,19 @@ function movePlayer(dt) {
       }
     }
   };
-  for (const c of G.chests) push(c);
-  if (!dashing) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
+  for (const c of G.chests) if (!(fx && fx.titanT > 0 && !c.locked)) push(c);
+  if (!ignoreObs) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
   if (!circleWalkable(M, P.x, P.y, PR, dashing)) {
     if (circleWalkable(M, ox, oy, PR, dashing)) { P.x = ox; P.y = oy; }
     else if (walkable(M, P.x, P.y, true)) {
-      // Standing on a collapsed lava bridge gap — handled smoothly by updateBridges()!
+      // Standing on a collapsed lava bridge or flooded corridor — handled smoothly by updateBridges/updateAnomalies!
     } else {
       const nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn);
     }
   }
 }
 function updatePlayer(dt) {
-  const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl();
+  const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl(), fx = G.fx;
   P.invul = Math.max(0, P.invul - dt); P.hurtT = Math.max(0, P.hurtT - dt); P.muzzle = Math.max(0, P.muzzle - dt);
   P.dashT = Math.max(0, P.dashT - dt); P.dashInvul = Math.max(0, P.dashInvul - dt);
   P.dashCd = Math.max(0, P.dashCd - dt); P.adrenalineT = Math.max(0, P.adrenalineT - dt);
@@ -1890,46 +2353,48 @@ function updatePlayer(dt) {
   } else P.shield = 0;
   P.hp = Math.min(P.hp, st.maxHp);
 
-  // aim & shoot
-  let ang = null, hasTarget = false;
-  if (G.fp.active) {
-    const t = pickFirstPersonTarget();
-    G.fp.target = t;
-    if (t) {
-      let tx = t.x, ty = t.y;
-      if (t.vx !== undefined) {
-        const tt = hyp(tx - P.x, ty - P.y) / st.bulletSpeed;
-        tx += t.vx * tt * 0.7; ty += t.vy * tt * 0.7;
+  // aim & shoot (paused in Orbital Drone or Soul-Swap modes)
+  if (!(fx && (fx.drone.active || fx.swap.active))) {
+    let ang = null, hasTarget = false;
+    if (G.fp.active) {
+      const t = pickFirstPersonTarget();
+      G.fp.target = t;
+      if (t) {
+        let tx = t.x, ty = t.y;
+        if (t.vx !== undefined) {
+          const tt = hyp(tx - P.x, ty - P.y) / st.bulletSpeed;
+          tx += t.vx * tt * 0.7; ty += t.vy * tt * 0.7;
+        }
+        ang = Math.atan2(ty - P.y, tx - P.x); hasTarget = true;
+      } else if (input.mouseDown && input.mouseIn && !input.touchActive) {
+        ang = G.fp.yaw; hasTarget = true;
+      } else {
+        ang = G.fp.yaw;
       }
-      ang = Math.atan2(ty - P.y, tx - P.x); hasTarget = true;
     } else if (input.mouseDown && input.mouseIn && !input.touchActive) {
-      ang = G.fp.yaw; hasTarget = true;
+      const w = screenToWorld(input.mx, input.my);
+      ang = Math.atan2(w.y - P.y, w.x - P.x); hasTarget = true;
     } else {
-      ang = G.fp.yaw;
-    }
-  } else if (input.mouseDown && input.mouseIn && !input.touchActive) {
-    const w = screenToWorld(input.mx, input.my);
-    ang = Math.atan2(w.y - P.y, w.x - P.x); hasTarget = true;
-  } else {
-    const t = pickAutoTarget();
-    if (t) {
-      let tx = t.x, ty = t.y;
-      if (t.vx !== undefined) {
-        const tt = hyp(tx - P.x, ty - P.y) / st.bulletSpeed;
-        tx += t.vx * tt * 0.9; ty += t.vy * tt * 0.9;
+      const t = pickAutoTarget();
+      if (t) {
+        let tx = t.x, ty = t.y;
+        if (t.vx !== undefined) {
+          const tt = hyp(tx - P.x, ty - P.y) / st.bulletSpeed;
+          tx += t.vx * tt * 0.9; ty += t.vy * tt * 0.9;
+        }
+        ang = Math.atan2(ty - P.y, tx - P.x); hasTarget = true;
       }
-      ang = Math.atan2(ty - P.y, tx - P.x); hasTarget = true;
     }
+    if (ang === null) ang = P.moving ? Math.atan2(P.lastDirY, P.lastDirX) : P.aim;
+    let da = ang - P.aim; while (da > PI) da -= TAU; while (da < -PI) da += TAU;
+    P.aim += da * Math.min(1, dt * 18);
+    const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1) * (fx && fx.riderT > 0 ? 1.6 : 1);
+    P.fireCd -= dt;
+    if (hasTarget && P.fireCd <= 0) {
+      fireVolley(ang);
+      P.fireCd = 1 / (st.fireRate * frMult);
+    } else if (P.fireCd < -0.2) P.fireCd = 0;
   }
-  if (ang === null) ang = P.moving ? Math.atan2(P.lastDirY, P.lastDirX) : P.aim;
-  let da = ang - P.aim; while (da > PI) da -= TAU; while (da < -PI) da += TAU;
-  P.aim += da * Math.min(1, dt * 18);
-  const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1);
-  P.fireCd -= dt;
-  if (hasTarget && P.fireCd <= 0) {
-    fireVolley(ang);
-    P.fireCd = 1 / (st.fireRate * frMult);
-  } else if (P.fireCd < -0.2) P.fireCd = 0;
 
   // orbitals
   P.orbA += dt * 4.5;
@@ -1946,8 +2411,9 @@ function updatePlayer(dt) {
     }
   }
 
-  // grounded dragon contact (airborne segments overhead never unfairly hurt you!)
-  if (!P.dead && P.dashInvul <= 0) {
+  // grounded dragon contact (skipped while airborne, Titan stomping, Dragon-Riding, Drone or Soul-Swap!)
+  const immuneContact = fx && (fx.titanT > 0 || fx.riderT > 0 || fx.swap.active || fx.drone.active);
+  if (!P.dead && P.dashInvul <= 0 && !immuneContact) {
     for (const s of G.dragon.segs) {
       if (!s.alive || (s.z || 0) >= 26) continue;
       if (hyp(s.x - P.x, s.y - P.y) < s.r + PR + 2) {
@@ -2127,6 +2593,24 @@ function updateHUD(force) {
     fb.classList.toggle('on', G.fp.active);
     if (G.fp.active) setTxt(fb, `👁️ FIRST-PERSON · ${Math.ceil(G.fp.t)}s [V]`);
   }
+  const fxb = $('fxbadge');
+  if (fxb && G.fx) {
+    const fx = G.fx;
+    let txt = '';
+    if (fx.drone.active) txt = `🛰️ DRONE STRIKES: ${fx.drone.shots} · ${Math.ceil(fx.drone.t)}s [CLICK/SPACE]`;
+    else if (fx.swap.active) txt = `🔥 BE THE DRAGON · ${Math.ceil(fx.swap.t)}s (⛩️ ${fx.swap.totems.filter((t) => t.alive).length} left)`;
+    else if (fx.riderT > 0) txt = `🐉 DRAGON-RIDER · ${Math.ceil(fx.riderT)}s`;
+    else if (fx.floodWarn > 0) txt = `🌋 MAGMA FLOOD IN ${Math.ceil(fx.floodWarn)}s!`;
+    else if (fx.floodT > 0) txt = `🌋 MAGMA FLOOD · ${Math.ceil(fx.floodT)}s (DASH ISLANDS!)`;
+    else if (fx.eclipseT > 0) txt = `🔦 VOLCANIC ECLIPSE · ${Math.ceil(fx.eclipseT)}s`;
+    else if (fx.chronoT > 0) txt = `⏳ BULLET-TIME · ${Math.ceil(fx.chronoT)}s`;
+    else if (fx.titanT > 0) txt = `🦖 TITAN MODE · ${Math.ceil(fx.titanT)}s`;
+    else if (fx.mirrorT > 0) txt = `🪞 MIRROR RIFT (2× DMG) · ${Math.ceil(fx.mirrorT)}s`;
+    else if (fx.grappleT > 0) txt = `🪝 LAVA GRAPPLE · ${Math.ceil(fx.grappleT)}s [SPACE]`;
+    else if (fx.clone) txt = `👥 SHADOW CLONE · ${Math.ceil(fx.clone.life)}s`;
+    fxb.classList.toggle('on', !!txt);
+    if (txt) setTxt(fxb, txt);
+  }
 
   const ph = $('dphase');
   if (ph) {
@@ -2169,6 +2653,8 @@ G.debug = {
   nextLevel() { nextLevel(); },
   setLevel(n) { G.level = Math.max(1, n | 0); newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true); },
   toggleFP(force) { return toggleFirstPerson(force); },
+  triggerAnomaly(id) { return triggerAnomaly(id); },
+  fireDroneStrike(wx, wy) { return fireDroneStrike(wx, wy); },
   spawnKey(col) { const P = G.player; return spawnPickup(P.x + 56, P.y, 'key_' + (col || 'ruby'), true); },
   spawnMetalChest(col) { const P = G.player; const c = makeChest(P.x + 84, P.y, col || 'ruby'); G.chests.push(c); return c; },
   skipGrace() { G.grace = 0; },
@@ -2184,8 +2670,9 @@ G.debug = {
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
   updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, updateBridges, makeChest, openChest, unlockMetalChest, toggleFirstPerson,
-  triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
+  pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest,
+  toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
+  isSolidTile, walkable,
 };
 
 // ============================================================ update
@@ -2217,15 +2704,15 @@ function updateBridges(dt) {
     }
   }
   // If player isn't mid-dash and ends up over a retracted lava gap: clutch-land if dash-invul, else sear & bounce safely!
-  if (P && !P.dead && P.dashT <= 0 && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
+  const skipCollapse = G.fx && (G.fx.riderT > 0 || G.fx.swap.active || G.fx.drone.active);
+  if (P && !P.dead && !skipCollapse && P.dashT <= 0 && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
     const tx = Math.floor((P.x - MARGIN) / T), ty = Math.floor((P.y - MARGIN) / T);
     const bi = M.bridgeMap[ty * M.tw + tx];
     const br = bi >= 0 ? M.bridges[bi] : null;
-    let targetId = nearestNode(M, P.x, P.y);
-    if (br) {
+    if (br && br.open) {
+      let targetId = nearestNode(M, P.x, P.y);
       const ax = nodeX(M, br.a), ay = nodeY(M, br.a), bx = nodeX(M, br.b), by = nodeY(M, br.b);
       if (P.dashInvul > 0) {
-        // Clutch leap landing: carry forward to the far side of the dash!
         const da = (ax - P.x) * P.dashDirX + (ay - P.y) * P.dashDirY;
         const db = (bx - P.x) * P.dashDirX + (by - P.y) * P.dashDirY;
         targetId = da >= db ? br.a : br.b;
@@ -2235,12 +2722,12 @@ function updateBridges(dt) {
         return;
       }
       targetId = hyp(ax - P.x, ay - P.y) <= hyp(bx - P.x, by - P.y) ? br.a : br.b;
+      const sx = P.x, sy = P.y;
+      P.x = nodeX(M, targetId); P.y = nodeY(M, targetId);
+      hurtPlayer(Math.round(20 * curLvl().dmgMult));
+      burst(sx, sy, 6, 22, ['#ff6014', '#ffe066', '#ff2800'], 190, 0.55, 3.2, 200, true);
+      addText(P.x, P.y - 38, '🔥 BRIDGE COLLAPSED!', '#ff8c3a', 17);
     }
-    const sx = P.x, sy = P.y;
-    P.x = nodeX(M, targetId); P.y = nodeY(M, targetId);
-    hurtPlayer(Math.round(20 * curLvl().dmgMult));
-    burst(sx, sy, 6, 22, ['#ff6014', '#ffe066', '#ff2800'], 190, 0.55, 3.2, 200, true);
-    addText(P.x, P.y - 38, '🔥 BRIDGE COLLAPSED!', '#ff8c3a', 17);
   }
 }
 
@@ -2272,9 +2759,10 @@ function update(dt) {
     }
     return;
   }
-  const P = G.player;
+  const P = G.player, D = G.dragon, fx = G.fx;
   if (!P) return;
-  const tx = P.x + SKX * P.y, ty = SKY * P.y - 12;
+  const focus = (fx && fx.swap.active && D) ? D : P;
+  const tx = focus.x + SKX * focus.y, ty = SKY * focus.y - 12;
   const f = Math.min(1, dt * 6.5); G.cam.x += (tx - G.cam.x) * f; G.cam.y += (ty - G.cam.y) * f;
   if (G.bannerT > 0) { G.bannerT -= dt; if (G.bannerT <= 0 && G.grace <= 0) $('banner').classList.remove('on'); }
   if (G.state === 'ending') {
@@ -2291,14 +2779,18 @@ function update(dt) {
     if (G.grace > 0) { G.bannerT = 1; const t = `Level ${G.level} awakens in ` + Math.ceil(G.grace); const b = $('banner'); if (b.textContent !== t) b.textContent = t; b.classList.add('on'); }
     else { banner(`🐉 ${curLvl().name} hunts!`, 2.0); sfx('roar'); }
   }
-  updateBridges(dt);
+  const worldScale = (fx && fx.chronoT > 0) ? 0.25 : ((fx && fx.drone.active) ? 0.35 : 1);
+  const worldDt = dt * worldScale;
+  updateBridges(worldDt);
   if (G.state !== 'playing') return;
   updatePlayer(dt);
   if (G.state !== 'playing') return;
   updatePickups(dt);
-  updateDragon(dt);
+  updateAnomalies(dt);
   if (G.state !== 'playing') return;
-  updateFireballsAndHazards(dt);
+  updateDragon(fx && fx.swap.active ? dt * 1.45 : worldDt);
+  if (G.state !== 'playing') return;
+  updateFireballsAndHazards(fx && fx.swap.active ? dt : worldDt);
   if (G.state !== 'playing') return;
   updateBullets(dt);
   for (const c of G.chests) c.flash = Math.max(0, c.flash - dt);
@@ -2313,7 +2805,7 @@ function update(dt) {
     G.pickupTimer = 13;
   }
   stepEffects(dt);
-  if (G.pending > 0 && G.state === 'playing') showUpgrade();
+  if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active))) showUpgrade();
   updateHUD();
 }
 function stepEffects(dt) {
@@ -2500,6 +2992,16 @@ function buildSprites() {
     hg.addColorStop(0, '#aef0ff'); hg.addColorStop(0.48, '#30a6ff'); hg.addColorStop(1, '#1352c4');
     g.fillStyle = hg; g.beginPath(); g.arc(15, 15, 9.4, 0, TAU); g.fill();
   });
+
+  // 6) Volcanic Eclipse spotlight mask (baked once — zero per-frame gradient allocations!)
+  SPR.eclipseMask = makeCanvas(512, 512, (g) => {
+    const rg = g.createRadialGradient(256, 256, 48, 256, 256, 256);
+    rg.addColorStop(0, 'rgba(6,2,10,0)');
+    rg.addColorStop(0.42, 'rgba(6,2,10,0.08)');
+    rg.addColorStop(0.74, 'rgba(6,2,10,0.78)');
+    rg.addColorStop(1, 'rgba(6,2,10,0.95)');
+    g.fillStyle = rg; g.fillRect(0, 0, 512, 512);
+  });
 }
 buildSprites();
 
@@ -2566,8 +3068,22 @@ let maxDpr = 1.25;
 let viewL = 0, viewR = 0, viewT = 0, viewB = 0;
 function inView(sx, sy, pad) { return sx >= viewL - pad && sx <= viewR + pad && sy >= viewT - pad && sy <= viewB + pad; }
 
+function droneCam() {
+  const M = G.M;
+  if (!M) return { cx: G.cam.x, cy: G.cam.y, z: zoom };
+  const mapW = M.W + SKX * M.H, mapH = SKY * M.H;
+  const z = clamp(Math.min((cw - 44) / mapW, (ch - 92) / (mapH + 80)), 0.24, 0.95);
+  return { cx: mapW * 0.5, cy: mapH * 0.5 + 14, z };
+}
+
 function screenToWorld(mx, my) {
-  const u = (mx - cw / 2) / zoom + G.cam.x, v = (my - ch / 2) / zoom + G.cam.y;
+  if (G.fx && G.fx.drone.active) {
+    const dc = droneCam();
+    const u = (mx - cw / 2) / dc.z + dc.cx, v = (my - ch / 2) / dc.z + dc.cy;
+    const y = v / SKY; return { x: u - SKX * y, y };
+  }
+  const ex = (G.fx && G.fx.mirrorT > 0) ? (cw - mx) : mx;
+  const u = (ex - cw / 2) / zoom + G.cam.x, v = (my - ch / 2) / zoom + G.cam.y;
   const y = v / SKY; return { x: u - SKX * y, y };
 }
 function resize() {
@@ -2838,34 +3354,64 @@ function drawChest(c) {
 }
 
 function drawPlayer(P) {
-  const sx = P.x + SKX * P.y, sy = SKY * P.y;
+  const fx = G.fx;
+  const riding = fx && fx.riderT > 0 && G.dragon;
+  const titan = fx && fx.titanT > 0;
+  let zOff = 0;
+  if (riding) {
+    const D = G.dragon;
+    const mSeg = D.segs[Math.min(D.leader + 2, D.segs.length - 1)] || D.segs[D.leader];
+    zOff = (mSeg ? (mSeg.z || 0) : 0) + 26;
+  }
+  const sx = P.x + SKX * P.y, sy = SKY * P.y - zOff;
   const st = G.stats;
 
-  for (const af of P.afterimages) {
-    const ax = af.x + SKX * af.y, ay = SKY * af.y;
-    ctx.globalAlpha = (af.life / af.max) * 0.42;
-    ctx.fillStyle = '#5ee8ff';
-    ctx.fillRect(ax - 7, ay - 34, 14, 26);
+  if (!riding) {
+    for (const af of P.afterimages) {
+      const ax = af.x + SKX * af.y, ay = SKY * af.y;
+      ctx.globalAlpha = (af.life / af.max) * 0.42;
+      ctx.fillStyle = titan ? '#ffae38' : '#5ee8ff';
+      ctx.fillRect(ax - 7, ay - 34, 14, 26);
+    }
+    ctx.globalAlpha = 1;
+
+    const cdMax = (fx && fx.grappleT > 0) ? 1.1 : DASH_CD;
+    const dashFrac = P.dashCd <= 0 ? 1 : clamp(1 - P.dashCd / cdMax, 0, 1);
+    ctx.strokeStyle = (fx && fx.grappleT > 0)
+      ? (dashFrac >= 1 ? 'rgba(65,255,235,0.85)' : 'rgba(65,220,255,0.38)')
+      : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)');
+    ctx.lineWidth = (fx && fx.grappleT > 0) ? 2.6 : 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy + 1, titan ? 26 : 14, titan ? 13 : 7.5, 0, -PI / 2, -PI / 2 + TAU * dashFrac); ctx.stroke();
+
+    drawShadow(sx, sy, titan ? 22 : 10.5, titan ? 11 : 5.2, 0.38);
+  } else {
+    // Glowing golden Dragon-Rider saddle harness atop the wyrm's neck
+    ctx.drawImage(SPR.glowGold, sx - 26, sy - 22, 52, 44);
+    ctx.strokeStyle = '#ffdf64'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.ellipse(sx, sy + 2, 16, 8.5, 0, 0, TAU); ctx.stroke();
   }
-  ctx.globalAlpha = 1;
 
-  const dashFrac = P.dashCd <= 0 ? 1 : 1 - P.dashCd / DASH_CD;
-  ctx.strokeStyle = dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(sx, sy + 1, 14, 7.5, 0, -PI / 2, -PI / 2 + TAU * dashFrac); ctx.stroke();
+  if (titan) {
+    ctx.drawImage(SPR.glowGold, sx - 58, sy - 92, 116, 116);
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(2.3, 2.3); ctx.translate(-sx, -sy);
+  }
 
-  drawShadow(sx, sy, 10.5, 5.2, 0.36);
   if (P.invul > 0 && Math.floor(G.time * 14) % 2 === 0 && P.hurtT > 0) ctx.globalAlpha = 0.4;
 
   const ax0 = Math.cos(P.aim) + SKX * Math.sin(P.aim), ay0 = SKY * Math.sin(P.aim), al = hyp(ax0, ay0) || 1, ax = ax0 / al, ay = ay0 / al;
-  const bob = P.moving ? Math.abs(Math.sin(P.walk)) * 2.0 : Math.sin(G.time * 3.2) * 0.6;
+  const bob = riding ? Math.sin(G.time * 11) * 1.6 : (P.moving ? Math.abs(Math.sin(P.walk)) * 2.0 : Math.sin(G.time * 3.2) * 0.6);
   const recoil = P.muzzle > 0 ? 2.5 : 0;
 
   ctx.strokeStyle = '#1854b8'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
-  const lw = P.moving ? Math.sin(P.walk) * 4.5 : 0;
+  const lw = (P.moving && !riding) ? Math.sin(P.walk) * 4.5 : 0;
   ctx.beginPath();
-  ctx.moveTo(sx - 3, sy - 8); ctx.lineTo(sx - 3 + lw, sy - 0.5);
-  ctx.moveTo(sx + 3, sy - 8); ctx.lineTo(sx + 3 - lw, sy - 0.5);
+  if (riding) {
+    ctx.moveTo(sx - 4, sy - 8); ctx.lineTo(sx - 9, sy + 1);
+    ctx.moveTo(sx + 4, sy - 8); ctx.lineTo(sx + 9, sy + 1);
+  } else {
+    ctx.moveTo(sx - 3, sy - 8); ctx.lineTo(sx - 3 + lw, sy - 0.5);
+    ctx.moveTo(sx + 3, sy - 8); ctx.lineTo(sx + 3 - lw, sy - 0.5);
+  }
   ctx.stroke();
 
   const gunBehind = ay < -0.2;
@@ -2901,9 +3447,10 @@ function drawPlayer(P) {
     ctx.strokeStyle = `rgba(130,225,255,${0.4 + 0.4 * (P.shield / Math.max(1, st.shieldMax))})`; ctx.lineWidth = 2.2;
     ell(sx, sy - 16, 18, 22); ctx.stroke(); ctx.fillStyle = 'rgba(110,200,255,0.14)'; ctx.fill();
   }
+  if (titan) ctx.restore();
   for (let k = 0; k < st.orbitals; k++) {
-    const a = P.orbA + (k * TAU) / st.orbitals, ox = P.x + Math.cos(a) * 44, oy = P.y + Math.sin(a) * 44;
-    const osx = ox + SKX * oy, osy = SKY * oy - 13;
+    const a = P.orbA + (k * TAU) / st.orbitals, ox = P.x + Math.cos(a) * (titan ? 68 : 44), oy = P.y + Math.sin(a) * (titan ? 68 : 44);
+    const osx = ox + SKX * oy, osy = SKY * oy - 13 - zOff;
     ctx.save(); ctx.translate(osx, osy); ctx.rotate(P.orbA * 3.4);
     ctx.fillStyle = '#e8fbff'; ctx.strokeStyle = '#38b6ff'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(0, -4.5); ctx.lineTo(10, 0); ctx.lineTo(0, 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -2968,6 +3515,136 @@ function drawBridges(M) {
   }
 }
 
+function drawMagmaFlood(M) {
+  const fx = G.fx;
+  if (!M || !fx || (fx.floodT <= 0 && fx.floodWarn <= 0)) return;
+  const active = fx.floodT > 0;
+  const pulse = 0.5 + 0.5 * Math.sin(G.time * (active ? 7 : 15));
+  const fillCol = active ? `rgba(235,56,8,${0.80 + pulse * 0.14})` : `rgba(255,95,18,${0.26 + pulse * 0.28})`;
+  const veinCol = active ? `rgba(255,222,78,${0.48 + pulse * 0.28})` : `rgba(255,205,70,${0.32 + pulse * 0.25})`;
+  const tw = M.tw, th = M.th, solid = M.solid;
+  ctx.fillStyle = fillCol;
+  ctx.beginPath();
+  for (let ty = 0; ty < th; ty++) {
+    const wy = MARGIN + ty * T;
+    if (SKY * (wy + T) < viewT - 30 || SKY * wy > viewB + 30) continue;
+    const rowOff = ty * tw;
+    for (let tx = 0; tx < tw; tx++) {
+      if (solid[rowOff + tx] !== 1 || ((tx & 3) < 2 && (ty & 3) < 2)) continue;
+      const wx = MARGIN + tx * T;
+      const x0 = wx + SKX * wy, y0 = SKY * wy;
+      if (x0 + T + SKX * T < viewL - 20 || x0 > viewR + 20) continue;
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x0 + T, y0);
+      ctx.lineTo(x0 + T + SKX * T, y0 + SKY * T);
+      ctx.lineTo(x0 + SKX * T, y0 + SKY * T);
+      ctx.closePath();
+    }
+  }
+  ctx.fill();
+  // Shimmering magma wave highlights along flooded corridors
+  ctx.strokeStyle = veinCol; ctx.lineWidth = active ? 2.4 : 1.5;
+  ctx.beginPath();
+  for (let ty = 0; ty < th; ty++) {
+    const wy = MARGIN + ty * T + T * 0.5;
+    if (SKY * wy < viewT - 30 || SKY * wy > viewB + 30) continue;
+    const rowOff = ty * tw;
+    for (let tx = 0; tx < tw; tx++) {
+      if (solid[rowOff + tx] !== 1 || ((tx & 3) < 2 && (ty & 3) < 2)) continue;
+      const wx = MARGIN + tx * T;
+      const sx = wx + SKX * wy, sy = SKY * wy;
+      if (sx + T < viewL - 20 || sx > viewR + 20) continue;
+      const wv = Math.sin(G.time * 5 + tx * 0.9 + ty * 1.1) * 4;
+      ctx.moveTo(sx + 5, sy + wv);
+      ctx.lineTo(sx + T - 5, sy - wv);
+    }
+  }
+  ctx.stroke();
+}
+
+function drawShrines() {
+  const sw = G.fx && G.fx.swap;
+  if (!sw || !sw.active || !sw.totems.length) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '24px system-ui,sans-serif';
+  for (const t of sw.totems) {
+    if (!t.alive) continue;
+    const sx = t.x + SKX * t.y, sy = SKY * t.y;
+    if (!inView(sx, sy, 140)) continue;
+    const bob = Math.sin(G.time * 5 + t.phase) * 5;
+    // Golden sky beacon pillar
+    ctx.fillStyle = 'rgba(255,220,70,0.16)';
+    ctx.fillRect(sx - 18, sy - 260, 36, 260);
+    ctx.fillStyle = 'rgba(255,245,165,0.28)';
+    ctx.fillRect(sx - 6, sy - 260, 12, 260);
+    ctx.drawImage(SPR.glowGold, sx - 44, sy - 58 + bob, 88, 88);
+    ctx.strokeStyle = '#ffe566'; ctx.lineWidth = 2.6;
+    ell(sx, sy - 2, 24, 12); ctx.stroke();
+    ctx.fillText('⛩️', sx, sy - 20 + bob);
+  }
+}
+
+function drawClone(cl) {
+  if (!cl) return;
+  const sx = cl.x + SKX * cl.y, sy = SKY * cl.y;
+  if (!inView(sx, sy, 60)) return;
+  const bob = Math.abs(Math.sin(cl.walk)) * 2;
+  ctx.save();
+  ctx.drawImage(SPR.glowCyan, sx - 32, sy - 46, 64, 64);
+  ctx.globalAlpha = 0.64;
+  ctx.strokeStyle = '#6cf4ff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  const lw = Math.sin(cl.walk) * 4.5;
+  ctx.beginPath();
+  ctx.moveTo(sx - 3, sy - 8); ctx.lineTo(sx - 3 + lw, sy - 0.5);
+  ctx.moveTo(sx + 3, sy - 8); ctx.lineTo(sx + 3 - lw, sy - 0.5);
+  ctx.stroke();
+  ctx.drawImage(SPR.pBody, sx - 14, sy - 30 - bob);
+  ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5 - bob);
+  ctx.globalAlpha = 0.92;
+  ctx.textAlign = 'center'; ctx.font = '900 9px system-ui,sans-serif';
+  ctx.fillStyle = '#a8f9ff';
+  ctx.fillText('CLONE', sx, sy - 46 - bob);
+  ctx.restore();
+}
+
+function drawGrappleLine() {
+  const gl = G.fx && G.fx.grappleLine;
+  if (!gl || gl.life <= 0) return;
+  const a = clamp(gl.life / gl.max, 0, 1);
+  const x1 = gl.x1 + SKX * gl.y1, y1 = SKY * gl.y1 - 14;
+  const x2 = gl.x2 + SKX * gl.y2, y2 = SKY * gl.y2 - 14;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = `rgba(60,245,255,${a * 0.72})`; ctx.lineWidth = 7 * a + 1.5;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.strokeStyle = `rgba(235,255,255,${a})`; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  ctx.drawImage(SPR.glowCyan, x2 - 22, y2 - 22, 44, 44);
+  ctx.restore();
+}
+
+function drawDroneStrikes() {
+  const st = G.fx && G.fx.drone && G.fx.drone.strikes;
+  if (!st || !st.length) return;
+  for (const s of st) {
+    const a = clamp(s.life / s.max, 0, 1);
+    const sx = s.x + SKX * s.y, sy = SKY * s.y;
+    const beamW = (18 + a * 34);
+    ctx.save();
+    // Tall sky-to-ground orbital laser pillar
+    ctx.fillStyle = `rgba(60,255,215,${a * 0.42})`;
+    ctx.fillRect(sx - beamW, sy - 900, beamW * 2, 900);
+    ctx.fillStyle = `rgba(235,255,250,${a * 0.92})`;
+    ctx.fillRect(sx - beamW * 0.34, sy - 900, beamW * 0.68, 900);
+    // Ground blast crater ring + glow
+    ctx.strokeStyle = `rgba(125,255,220,${a})`; ctx.lineWidth = 3.5;
+    ell(sx, sy, s.r * (1.15 - a * 0.3), s.r * SKY * (1.15 - a * 0.3)); ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.drawImage(SPR.glowCyan, sx - s.r, sy - s.r * 0.7, s.r * 2, s.r * 1.4);
+    ctx.restore();
+  }
+}
+
 function drawWorld() {
   const R = G.R, D = G.dragon, P = G.player;
 
@@ -2982,10 +3659,12 @@ function drawWorld() {
   }
 
   drawBridges(G.M);
+  drawMagmaFlood(G.M);
   drawBraziers(G.M);
   drawHazards();
   drawDiveTelegraph(D);
   drawPickups();
+  drawShrines();
 
   // ground shockwave rings
   for (const r of G.rings) {
@@ -3006,7 +3685,8 @@ function drawWorld() {
     const sx = s.x + SKX * s.y, sy = SKY * s.y - (s.z || 0) * 0.5;
     if (inView(sx, sy, 85 + (s.z || 0))) items.push([s.y + (s.z || 0) * 6 - s.i * 0.01, s.i === D.leader ? 2 : 1, s]);
   }
-  if (P && !P.dead) items.push([P.y, 3, P]);
+  if (G.fx && G.fx.clone) items.push([G.fx.clone.y, 4, G.fx.clone]);
+  if (P && !P.dead) items.push([G.fx && G.fx.riderT > 0 ? 1e9 : P.y, 3, P]);
   items.sort((a, b) => a[0] - b[0]);
 
   let wingsDrawn = false;
@@ -3018,9 +3698,12 @@ function drawWorld() {
     if (it[1] === 0) drawChest(it[2]);
     else if (it[1] === 1) drawSegment(it[2], D);
     else if (it[1] === 2) drawHead(it[2], D);
+    else if (it[1] === 4) drawClone(it[2]);
     else drawPlayer(it[2]);
   }
   if (wingZ && !wingsDrawn) drawWings(D);
+  drawGrappleLine();
+  drawDroneStrikes();
 
   // player bullets (1 single path per bullet + pre-rendered glow sprite, zero lighter state switch!)
   ctx.lineCap = 'round';
@@ -3500,11 +4183,129 @@ function renderFirstPerson(ox, oy) {
   ctx.stroke();
 }
 
+function drawAnomalyPostFx(camX, camY, curZoom, mirror, isFP) {
+  const fx = G.fx;
+  if (!fx || G.state === 'title') return;
+
+  // 1) Chrono Bullet-Time cool cyan wash + edge glow
+  if (fx.chronoT > 0) {
+    ctx.fillStyle = 'rgba(35,155,255,0.12)';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = 'rgba(95,235,255,0.58)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, cw - 4, ch - 4);
+  }
+
+  // 2) Mirror-Dimension Rift amethyst border & center axis glint
+  if (fx.mirrorT > 0) {
+    ctx.fillStyle = 'rgba(170,65,255,0.09)';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = 'rgba(218,125,255,0.72)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, cw - 5, ch - 5);
+    ctx.strokeStyle = 'rgba(235,180,255,0.18)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cw * 0.5, 0); ctx.lineTo(cw * 0.5, ch); ctx.stroke();
+  }
+
+  // 3) Volcanic Eclipse pitch-black spotlight + glowing dragon eyes shining through darkness!
+  if (fx.eclipseT > 0 && SPR.eclipseMask && !fx.drone.active) {
+    const P = G.player, D = G.dragon;
+    let px = cw * 0.5, py = ch * 0.5, r = Math.min(cw, ch) * 0.44;
+    if (!isFP && P) {
+      let sx0 = (P.x + SKX * P.y - camX) * curZoom + cw * 0.5;
+      if (mirror) sx0 = cw - sx0;
+      px = sx0;
+      py = (SKY * P.y - 16 - camY) * curZoom + ch * 0.5;
+      r = clamp(215 * curZoom, 150, 295);
+    }
+    const x0 = Math.floor(px - r), y0 = Math.floor(py - r), sz = Math.ceil(r * 2);
+    ctx.drawImage(SPR.eclipseMask, x0, y0, sz, sz);
+    ctx.fillStyle = 'rgba(6,2,10,0.95)';
+    if (y0 > 0) ctx.fillRect(0, 0, cw, y0);
+    if (y0 + sz < ch) ctx.fillRect(0, y0 + sz, cw, ch - (y0 + sz));
+    const midY = Math.max(0, y0), midH = Math.min(ch, y0 + sz) - midY;
+    if (midH > 0) {
+      if (x0 > 0) ctx.fillRect(0, midY, x0, midH);
+      if (x0 + sz < cw) ctx.fillRect(x0 + sz, midY, cw - (x0 + sz), midH);
+    }
+    // Glowing predatory dragon eyes piercing the volcanic dark!
+    if (D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const h = D.segs[D.leader];
+      let ex = -999, ey = -999, sep = 8;
+      if (!isFP) {
+        let hx = (h.x + SKX * h.y - camX) * curZoom + cw * 0.5;
+        if (mirror) hx = cw - hx;
+        ex = hx;
+        ey = (SKY * h.y - 26 - (h.z || 0) - camY) * curZoom + ch * 0.5;
+        sep = 7 * curZoom;
+      } else if (P) {
+        const dx = h.x - P.x, dy = h.y - P.y;
+        const cY = Math.cos(G.fp.yaw), sY = Math.sin(G.fp.yaw);
+        const fwd = dx * cY + dy * sY, right = -dx * sY + dy * cY;
+        if (fwd > 22) {
+          const focal = Math.min(cw, ch) * 0.72;
+          ex = cw * 0.5 + (right / fwd) * focal;
+          ey = ch * 0.46 - ((22 + (h.z || 0) - 34) / fwd) * focal;
+          sep = clamp(2400 / fwd, 4, 24);
+        }
+      }
+      if (ex > -40 && ex < cw + 40 && ey > -40 && ey < ch + 40) {
+        ctx.drawImage(SPR.glowFire, ex - sep * 3, ey - sep * 2, sep * 6, sep * 4);
+        ctx.fillStyle = '#fff89c';
+        ctx.beginPath(); ctx.arc(ex - sep, ey, Math.max(2.6, sep * 0.45), 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + sep, ey, Math.max(2.6, sep * 0.45), 0, TAU); ctx.fill();
+      }
+    }
+  }
+
+  // 4) Orbital Drone Satellite tactical radar overlay & targeting reticle
+  if (fx.drone.active) {
+    ctx.fillStyle = 'rgba(8,34,24,0.16)';
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = 'rgba(95,255,185,0.11)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 40; x < cw; x += 64) { ctx.moveTo(x, 0); ctx.lineTo(x, ch); }
+    for (let y = 40; y < ch; y += 64) { ctx.moveTo(0, y); ctx.lineTo(cw, y); }
+    ctx.stroke();
+    // Targeting reticle at cursor (or dragon head if cursor not on canvas)
+    let rx = input.mx, ry = input.my;
+    if (!input.mouseIn && G.dragon && G.dragon.segs[G.dragon.leader]) {
+      const h = G.dragon.segs[G.dragon.leader];
+      rx = (h.x + SKX * h.y - camX) * curZoom + cw * 0.5;
+      ry = (SKY * h.y - camY) * curZoom + ch * 0.5;
+    }
+    const rad = Math.max(24, 112 * curZoom);
+    ctx.strokeStyle = 'rgba(115,255,215,0.88)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(rx, ry, rad, 0, TAU); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(rx - rad - 12, ry); ctx.lineTo(rx - 10, ry);
+    ctx.moveTo(rx + 10, ry); ctx.lineTo(rx + rad + 12, ry);
+    ctx.moveTo(rx, ry - rad - 12); ctx.lineTo(rx, ry - 10);
+    ctx.moveTo(rx, ry + 10); ctx.lineTo(rx, ry + rad + 12);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(6,28,22,0.84)';
+    ctx.fillRect(cw * 0.5 - 238, ch - 46, 476, 28);
+    ctx.strokeStyle = '#6bffc8'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(cw * 0.5 - 238, ch - 46, 476, 28);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 12px system-ui,sans-serif'; ctx.fillStyle = '#a8ffe2';
+    ctx.fillText(`🛰️ CLICK / TAP TARGET OR PRESS SPACE FOR ORBITAL LASER (${fx.drone.shots} LEFT)`, cw * 0.5, ch - 32);
+  }
+}
+
 function drawOverlay() {
   if (G.state === 'title') return;
-  const D = G.dragon, P = G.player;
-  if (!G.fp.active) {
-    const toScr = (x, y) => ({ x: (x + SKX * y - G.cam.x) * zoom + cw / 2, y: (SKY * y - G.cam.y) * zoom + ch / 2 });
+  const D = G.dragon, P = G.player, fx = G.fx;
+  const drone = fx && fx.drone.active;
+  const mirror = fx && fx.mirrorT > 0 && !drone;
+  if (!G.fp.active && !drone) {
+    const toScr = (x, y) => {
+      let sx = (x + SKX * y - G.cam.x) * zoom + cw / 2;
+      if (mirror) sx = cw - sx;
+      return { x: sx, y: (SKY * y - G.cam.y) * zoom + ch / 2 };
+    };
     const arrow = (x, y, col) => {
       const p = toScr(x, y), m = 34;
       if (p.x > m && p.x < cw - m && p.y > m + 20 && p.y < ch - m) return;
@@ -3516,11 +4317,17 @@ function drawOverlay() {
       ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     };
     if (G.state === 'playing' || G.state === 'upgrade') {
-      const h = D.segs[D.leader]; if (h && h.alive) arrow(h.x, h.y, D.flight.mode !== 'ground' ? '#ff9d2a' : '#ff3a22');
-      let bc = null, bd = 1e9; for (const c of G.chests) { const d = hyp(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; bc = c; } }
-      if (bc) arrow(bc.x, bc.y, bc.locked ? KEY_COLORS[bc.keyColor].col : '#ffd23a');
+      if (fx && fx.swap.active) {
+        let bt = null, bd = 1e9;
+        for (const t of fx.swap.totems) { if (!t.alive) continue; const d = hyp(t.x - D.x, t.y - D.y); if (d < bd) { bd = d; bt = t; } }
+        if (bt) arrow(bt.x, bt.y, '#ffe552');
+      } else {
+        const h = D.segs[D.leader]; if (h && h.alive) arrow(h.x, h.y, D.flight.mode !== 'ground' ? '#ff9d2a' : '#ff3a22');
+        let bc = null, bd = 1e9; for (const c of G.chests) { const d = hyp(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; bc = c; } }
+        if (bc) arrow(bc.x, bc.y, bc.locked ? KEY_COLORS[bc.keyColor].col : '#ffd23a');
+      }
     }
-  } else if (G.state === 'playing') {
+  } else if (G.fp.active && G.state === 'playing') {
     // In First-Person mode, alert if dragon head is closing in behind you!
     const h = D.segs[D.leader];
     if (h && h.alive) {
@@ -3540,48 +4347,60 @@ function drawOverlay() {
       }
     }
   }
-  const mm = G.R.mini, mw = Math.min(170, cw * 0.26), sc = mw / mm.width, mh = mm.height * sc;
-  const mx = cw - mw - 12, my = 56;
-  ctx.globalAlpha = 0.92; ctx.drawImage(mm, mx, my, mw, mh); ctx.globalAlpha = 1;
-  const mp = (x, y) => [mx + ((x - MARGIN) / T) * 3 * sc, my + ((y - MARGIN) / T) * 3 * sc];
-  if (G.M && G.M.bridges && G.M.bridges.length) {
-    const bw = 6 * sc;
-    for (let i = 0; i < G.M.bridges.length; i++) {
-      const b = G.M.bridges[i];
-      if (!b.open && b.state !== 'warn') continue;
-      const [bx, by] = mp(b.x0, b.y0);
-      ctx.fillStyle = b.open ? '#2c0904' : '#ffaa28';
-      ctx.fillRect(bx, by, bw, bw);
+  if (!drone) {
+    const mm = G.R.mini, mw = Math.min(170, cw * 0.26), sc = mw / mm.width, mh = mm.height * sc;
+    const mx = cw - mw - 12, my = 56;
+    ctx.globalAlpha = 0.92; ctx.drawImage(mm, mx, my, mw, mh); ctx.globalAlpha = 1;
+    const mp = (x, y) => [mx + ((x - MARGIN) / T) * 3 * sc, my + ((y - MARGIN) / T) * 3 * sc];
+    if (G.M && G.M.bridges && G.M.bridges.length) {
+      const bw = 6 * sc;
+      for (let i = 0; i < G.M.bridges.length; i++) {
+        const b = G.M.bridges[i];
+        if (!b.open && b.state !== 'warn') continue;
+        const [bx, by] = mp(b.x0, b.y0);
+        ctx.fillStyle = b.open ? '#2c0904' : '#ffaa28';
+        ctx.fillRect(bx, by, bw, bw);
+      }
     }
-  }
-  for (const c of G.chests) {
-    const [x, y] = mp(c.x, c.y);
-    ctx.fillStyle = c.locked ? KEY_COLORS[c.keyColor].col : '#ffd23a';
-    const z = c.locked ? 4.5 : 3.5;
-    ctx.fillRect(x - z / 2, y - z / 2, z, z);
-  }
-  for (const pk of G.pickups) {
-    const it = ITEMS[pk.id]; if (!it) continue;
-    const [x, y] = mp(pk.x, pk.y);
-    ctx.fillStyle = it.col || '#6bff95';
-    const z = (it.slot === 'key' || it.slot === 'view') ? 4.2 : 3;
-    ctx.fillRect(x - z / 2, y - z / 2, z, z);
-  }
-  for (const s of D.segs) if (s.alive) {
-    const [x, y] = mp(s.x, s.y);
-    ctx.fillStyle = s.i === D.leader ? (D.flight.mode !== 'ground' ? '#fff066' : '#ff2a10') : '#ff6a3a';
-    const z = s.i === D.leader ? 4.8 : 2.5; ctx.fillRect(x - z / 2, y - z / 2, z, z);
-  }
-  {
-    const [x, y] = mp(P.x, P.y);
-    if (G.fp.active) {
-      // Draw crisp cyan FOV vision cone on minimap in First-Person mode!
-      ctx.fillStyle = 'rgba(130,235,255,0.34)';
-      ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.arc(x, y, 22, G.fp.yaw - 0.55, G.fp.yaw + 0.55);
-      ctx.closePath(); ctx.fill();
+    for (const c of G.chests) {
+      const [x, y] = mp(c.x, c.y);
+      ctx.fillStyle = c.locked ? KEY_COLORS[c.keyColor].col : '#ffd23a';
+      const z = c.locked ? 4.5 : 3.5;
+      ctx.fillRect(x - z / 2, y - z / 2, z, z);
     }
-    ctx.fillStyle = '#6fd0ff'; ctx.fillRect(x - 3, y - 3, 6, 6);
+    for (const pk of G.pickups) {
+      const it = ITEMS[pk.id]; if (!it) continue;
+      const [x, y] = mp(pk.x, pk.y);
+      ctx.fillStyle = it.col || '#6bff95';
+      const z = (it.slot === 'key' || it.slot === 'view' || it.slot === 'anomaly') ? 4.2 : 3;
+      ctx.fillRect(x - z / 2, y - z / 2, z, z);
+    }
+    if (fx && fx.swap.active) {
+      for (const t of fx.swap.totems) if (t.alive) {
+        const [x, y] = mp(t.x, t.y);
+        ctx.fillStyle = '#fff066'; ctx.fillRect(x - 3.5, y - 3.5, 7, 7);
+      }
+    }
+    if (fx && fx.clone) {
+      const [x, y] = mp(fx.clone.x, fx.clone.y);
+      ctx.fillStyle = '#6cf4ff'; ctx.fillRect(x - 2.5, y - 2.5, 5, 5);
+    }
+    for (const s of D.segs) if (s.alive) {
+      const [x, y] = mp(s.x, s.y);
+      ctx.fillStyle = s.i === D.leader ? (D.flight.mode !== 'ground' ? '#fff066' : '#ff2a10') : '#ff6a3a';
+      const z = s.i === D.leader ? 4.8 : 2.5; ctx.fillRect(x - z / 2, y - z / 2, z, z);
+    }
+    {
+      const [x, y] = mp(P.x, P.y);
+      if (G.fp.active) {
+        // Draw crisp cyan FOV vision cone on minimap in First-Person mode!
+        ctx.fillStyle = 'rgba(130,235,255,0.34)';
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.arc(x, y, 22, G.fp.yaw - 0.55, G.fp.yaw + 0.55);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#6fd0ff'; ctx.fillRect(x - 3, y - 3, 6, 6);
+    }
   }
 
   if (input.joy) {
@@ -3594,21 +4413,33 @@ function drawOverlay() {
 
 let lastFlashStr = '0';
 function render() {
-  const k = dpr * zoom;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const sh = G.shake, ox = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0, oy = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0;
   if (G.fp.active && G.state !== 'title' && G.M) {
     renderFirstPerson(ox, oy);
+    drawAnomalyPostFx(0, 0, zoom, false, true);
     drawOverlay();
   } else {
     drawBackground();
     if (!G.M) return;
-    const camX = G.cam.x + ox, camY = G.cam.y + oy;
-    const halfW = cw / (2 * zoom), halfH = ch / (2 * zoom);
+    const drone = G.fx && G.fx.drone.active && G.state !== 'title';
+    const mirror = G.fx && G.fx.mirrorT > 0 && !drone && G.state !== 'title';
+    let camX = G.cam.x + ox, camY = G.cam.y + oy, curZoom = zoom;
+    if (drone) {
+      const dc = droneCam();
+      camX = dc.cx + ox; camY = dc.cy + oy; curZoom = dc.z;
+    }
+    const kk = dpr * curZoom;
+    const halfW = cw / (2 * curZoom), halfH = ch / (2 * curZoom);
     viewL = camX - halfW; viewR = camX + halfW; viewT = camY - halfH; viewB = camY + halfH;
-    ctx.setTransform(k, 0, 0, k, (dpr * cw) / 2 - camX * k, (dpr * ch) / 2 - camY * k);
+    if (mirror) {
+      ctx.setTransform(-kk, 0, 0, kk, (dpr * cw) / 2 + camX * kk, (dpr * ch) / 2 - camY * kk);
+    } else {
+      ctx.setTransform(kk, 0, 0, kk, (dpr * cw) / 2 - camX * kk, (dpr * ch) / 2 - camY * kk);
+    }
     drawWorld();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawAnomalyPostFx(camX, camY, curZoom, mirror, false);
     drawOverlay();
   }
   const fl = $('flash');
@@ -3629,7 +4460,10 @@ function bindInput() {
     if (k === ' ' || k === 'shift') triggerDash();
     if (k === 'q') usePotion();
     if (k === 'e') useActiveItem();
-    if (k === 'v' && G.state === 'playing' && G.fp.active) toggleFirstPerson(false);
+    if (k === 'v' && G.state === 'playing') {
+      if (G.fp.active) toggleFirstPerson(false);
+      else if (G.fx && G.fx.drone.active) { G.fx.drone.active = false; G.fx.drone.t = 0; }
+    }
     if (k === 'm') toggleMute();
     if (k === 'p' || k === 'escape') togglePause();
     if (G.state === 'upgrade' && (k === '1' || k === '2')) pickUpgrade(+k - 1);
@@ -3646,6 +4480,13 @@ function bindInput() {
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
     initAudio();
+    if (G.state === 'playing' && G.fx && G.fx.drone.active) {
+      input.mx = e.clientX; input.my = e.clientY; input.mouseIn = true;
+      const w = screenToWorld(e.clientX, e.clientY);
+      fireDroneStrike(w.x, w.y);
+      e.preventDefault();
+      return;
+    }
     if (e.pointerType === 'mouse') { if (e.button === 0) input.mouseDown = true; input.mx = e.clientX; input.my = e.clientY; input.mouseIn = true; }
     else {
       input.touchActive = true;

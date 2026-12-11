@@ -723,7 +723,8 @@ function spotFree(x, y, minPlayer, minChest) {
 }
 function makeChest(x, y, keyColor) {
   if (keyColor && KEY_COLORS[keyColor]) {
-    return { x, y, hp: 99999, max: 99999, flash: 0, r: CHEST_R + 2, born: G.time, phase: Math.random() * 6, locked: true, keyColor, hintT: 0 };
+    const vhp = Math.min(420, 130 + G.opened * 18);
+    return { x, y, hp: vhp, max: vhp, flash: 0, r: CHEST_R + 2, born: G.time, phase: Math.random() * 6, locked: true, keyColor, hintT: 0, smashCd: 0 };
   }
   const hp = Math.min(150, 42 + G.opened * 7);
   return { x, y, hp, max: hp, flash: 0, r: CHEST_R, born: G.time, phase: Math.random() * 6, locked: false, keyColor: null, hintT: 0 };
@@ -823,6 +824,19 @@ function unlockMetalChest(ch) {
   spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
   return true;
 }
+function breakMetalChest(ch) {
+  const i = G.chests.indexOf(ch); if (i < 0) return false;
+  const kc = KEY_COLORS[ch.keyColor] || KEY_COLORS.ruby;
+  G.chests.splice(i, 1);
+  G.opened++; G.pending++; G.pendingQueue.push(2);
+  G.farTimer += 4.5;
+  burst(ch.x, ch.y, 20, 52, [kc.col, kc.hi, '#ffffff', '#ffbe4a', '#ffe066'], 270, 1.0, 4.2, 300, true);
+  addText(ch.x, ch.y, `🦖 ${kc.name.toUpperCase()} VAULT SMASHED! MYTHIC 2×`, '#ffe066', 19);
+  G.rings.push({ x: ch.x, y: ch.y, r: 10, max: 118, life: 0.52, maxLife: 0.52, col: ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132' });
+  shake(9); sfx('unlock');
+  spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
+  return true;
+}
 
 // ------------------------------------------------------------ first-person & anomaly twists engine
 function exitExclusiveModes(keep) {
@@ -908,7 +922,7 @@ function triggerAnomaly(id) {
   if (k === 'titan') {
     fx.titanT = 11; fx.stompCd = 0;
     sfx('titan'); shake(7);
-    banner('🦖 TITAN MODE! (11s — STOMP CHESTS & BASH THE DRAGON!)', 2.2);
+    banner('🦖 TITAN MODE! (11s — STOMP CHESTS · CRACK COLORED VAULTS!)', 2.4);
     G.rings.push({ x: P.x, y: P.y, r: 10, max: 110, life: 0.45, maxLife: 0.45, col: '255,175,55' });
     return true;
   }
@@ -1112,11 +1126,16 @@ function updateAnomalies(dt) {
     }
   }
 
-  // Titan Mode: stomp wooden chests & shoulder-bash dragon segments!
+  // Titan Mode: stomp wooden chests, hammer colored vaults, & shoulder-bash dragon segments!
   if (fx.titanT > 0 && !P.dead && !fx.swap.active && !fx.drone.active) {
     for (const c of G.chests.slice()) {
-      if (!c.locked && hyp(c.x - P.x, c.y - P.y) < c.r + PR * 2.5) {
+      const dist = hyp(c.x - P.x, c.y - P.y);
+      if (!c.locked && dist < c.r + PR * 2.5) {
         shake(6); openChest(c);
+      } else if (c.locked && dist < c.r + PR * 2.8 && G.time >= (c.smashCd || 0)) {
+        c.smashCd = G.time + 0.34;
+        shake(4.5);
+        damageChest(c, 36 + lcfg.level * 10, { label: '🦖' });
       }
     }
     if (fx.stompCd <= 0) {
@@ -1970,18 +1989,30 @@ function killSeg(sg) {
   if (D.aliveCount <= 0) { winGame(); return; }
   if (sg.i === D.leader) promoteHead(D);
 }
+function canDamageChest(c) {
+  return !c.locked || (G.fx && G.fx.titanT > 0);
+}
 function damageChest(c, amt, o) {
+  o = o || {};
   if (c.locked) {
-    c.flash = 0.14; sfx('clang');
     const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby;
-    burst(c.x, c.y, 18, 6, ['#e8f2ff', '#ffffff', kc.col], 145, 0.3, 2.2, 260, true);
-    if (G.time > (c.hintT || 0)) {
-      c.hintT = G.time + 1.2;
-      addText(c.x, c.y - 24, `🔒 NEED ${kc.name.toUpperCase()} KEY`, kc.col, 15);
+    if (!(G.fx && G.fx.titanT > 0)) {
+      c.flash = 0.14; sfx('clang');
+      burst(c.x, c.y, 18, 6, ['#e8f2ff', '#ffffff', kc.col], 145, 0.3, 2.2, 260, true);
+      if (G.time > (c.hintT || 0)) {
+        c.hintT = G.time + 1.2;
+        addText(c.x, c.y - 24, `🔒 NEED ${kc.name.toUpperCase()} KEY`, kc.col, 15);
+      }
+      return;
     }
+    // Titan Mode breaches armored vaults at 0.42x damage against ~3x HP (decreases noticeably slower than normal chests!)
+    const d = amt * G.stats.chestDamageMult * 0.42;
+    c.hp -= d; c.flash = 0.14; sfx('clang');
+    addText(c.x + rnd(-6, 6), c.y - 20, (o.label || '') + String(Math.max(1, Math.round(d))) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : kc.hi, o.crit ? 17 : 13);
+    burst(c.x, c.y, 18, 7, ['#e8f2ff', '#ffbe4a', kc.col], 150, 0.34, 2.4, 280, true);
+    if (c.hp <= 0) breakMetalChest(c);
     return;
   }
-  o = o || {};
   const d = amt * G.stats.chestDamageMult;
   c.hp -= d; c.flash = 0.12;
   addText(c.x + rnd(-6, 6), c.y - 18, String(Math.max(1, Math.round(d))) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : '#ffd9a0', o.crit ? 18 : 13);
@@ -2021,7 +2052,7 @@ function nearestTarget(x, y, maxD, exclude) {
     const d = hyp(s.x - x, s.y - y) - s.r; if (d < bd) { bd = d; best = s; }
   }
   for (const c of G.chests) {
-    if (c.locked || (exclude && exclude.includes(c))) continue;
+    if (!canDamageChest(c) || (exclude && exclude.includes(c))) continue;
     const d = hyp(c.x - x, c.y - y) - c.r; if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -2036,7 +2067,7 @@ function pickAutoTarget() {
     if (sc < bs) { bs = sc; best = s; }
   }
   for (const c of G.chests) {
-    if (c.locked) continue;
+    if (!canDamageChest(c)) continue;
     const d = hyp(c.x - P.x, c.y - P.y) - c.r;
     if (d > st.range) continue;
     if (d < bs) { bs = d; best = c; }
@@ -2056,7 +2087,7 @@ function pickFirstPersonTarget() {
     if (sc < bs) { bs = sc; best = obj; }
   };
   for (const s of G.dragon.segs) if (s.alive) consider(s, s.r, s.i === G.dragon.leader ? 28 : 10);
-  for (const c of G.chests) if (!c.locked) consider(c, c.r, 0);
+  for (const c of G.chests) if (canDamageChest(c)) consider(c, c.r, 0);
   return best;
 }
 function spawnBullet(a) {
@@ -2083,7 +2114,7 @@ function steerBullet(b, dt) {
     const d = hyp(s.x - b.x, s.y - b.y); if (d < bd) { bd = d; best = s; }
   }
   for (const c of G.chests) {
-    if (c.locked || b.hit.includes(c)) continue;
+    if (!canDamageChest(c) || b.hit.includes(c)) continue;
     const d = hyp(c.x - b.x, c.y - b.y); if (d < bd) { bd = d; best = c; }
   }
   if (!best) return;
@@ -2407,7 +2438,7 @@ function updatePlayer(dt) {
       if (hyp(s.x - ox, s.y - oy) < s.r + 10) { s.orbCd = 0.35; damageSeg(s, st.damage * 0.7 * st.dragonDamageMult, { col: '#d8f2ff' }); sfx('hit'); }
     }
     for (const c of G.chests.slice()) {
-      if (c.locked || (c.orbCd || 0) > G.time) continue;
+      if (!canDamageChest(c) || (c.orbCd || 0) > G.time) continue;
       if (hyp(c.x - ox, c.y - oy) < c.r + 10) { c.orbCd = G.time + 0.35; damageChest(c, st.damage * 0.7); }
     }
   }
@@ -3344,17 +3375,19 @@ function drawChest(c) {
     ctx.fillStyle = kc.hi;
     ctx.fillRect(sx + Math.cos(a) * 26 - 1.5, sy - 20 + Math.sin(a * 1.3) * 11 - 1.5, 3, 3);
     ctx.fillRect(sx - Math.cos(a) * 26 - 1.5, sy - 20 - Math.sin(a * 1.3) * 11 - 1.5, 3, 3);
-    // Floating key badge above locked metal vault
+    // Floating key badge + armored HP bar above locked metal vault
+    const titan = G.fx && G.fx.titanT > 0;
     const bob = Math.sin(G.time * 4 + c.phase) * 2.5;
     ctx.textAlign = 'center';
     ctx.font = '900 10px system-ui,sans-serif';
     ctx.fillStyle = 'rgba(14,8,10,0.84)';
-    const bw = hasKey ? 70 : 62;
+    const bw = hasKey ? 70 : (titan ? 82 : 62);
     ctx.fillRect(sx - bw / 2, sy - 58 + bob, bw, 14);
-    ctx.strokeStyle = kc.col; ctx.lineWidth = 1.3;
+    ctx.strokeStyle = (!hasKey && titan) ? '#ffbe4a' : kc.col; ctx.lineWidth = 1.3;
     ctx.strokeRect(sx - bw / 2, sy - 58 + bob, bw, 14);
-    ctx.fillStyle = hasKey ? '#fff6b8' : kc.hi;
-    ctx.fillText(hasKey ? '🔓 2× OPEN!' : `🔒 ${kc.name.toUpperCase()}`, sx, sy - 47.5 + bob);
+    ctx.fillStyle = hasKey ? '#fff6b8' : (titan ? '#ffe078' : kc.hi);
+    ctx.fillText(hasKey ? '🔓 2× OPEN!' : (titan ? '🦖 BREAKABLE!' : `🔒 ${kc.name.toUpperCase()}`), sx, sy - 47.5 + bob);
+    if (c.hp < c.max) hpBar(sx, sy - 65 + bob, 48, c.hp / c.max, kc.col);
     return;
   }
 
@@ -4084,10 +4117,12 @@ function renderFirstPerson(ox, oy) {
         ctx.globalAlpha = 1;
         ctx.drawImage(SPR.metalChest[c.keyColor] || SPR.metalChest.ruby, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
         if (sc > 0.25) {
+          const titan = G.fx && G.fx.titanT > 0;
           ctx.textAlign = 'center'; ctx.font = `900 ${clamp(Math.round(11 * sc * 0.65), 10, 15)}px system-ui,sans-serif`;
-          ctx.fillStyle = hasKey ? '#fff4a8' : kc.hi;
-          ctx.fillText(hasKey ? '🔓 WALK UP TO OPEN (2×)' : `🔒 ${kc.name.toUpperCase()} VAULT`, o.sx, o.sy - h * 0.94);
+          ctx.fillStyle = hasKey ? '#fff4a8' : (titan ? '#ffe078' : kc.hi);
+          ctx.fillText(hasKey ? '🔓 WALK UP TO OPEN (2×)' : (titan ? '🦖 TITAN BREAKABLE!' : `🔒 ${kc.name.toUpperCase()} VAULT`), o.sx, o.sy - h * 0.94);
         }
+        if (c.hp < c.max && sc > 0.2) hpBar(o.sx, o.sy - h * 1.08, Math.min(72, 40 * sc), c.hp / c.max, kc.col);
       } else {
         ctx.globalAlpha = 0.5;
         ctx.drawImage(SPR.glowGold, o.sx - w * 0.72, o.sy - h * 1.05, w * 1.44, w * 1.44);

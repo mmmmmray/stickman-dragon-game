@@ -48,24 +48,35 @@ function levelCfg(lvl) {
   const n = Math.max(1, lvl | 0);
   const k = n - 1;
   const theme = LEVEL_THEMES[k % LEVEL_THEMES.length];
+  // Levels 1-3 match classic curve; Level 4+ scales exponentially so stacked builds still face a real boss!
+  const hpMult = n <= 3
+    ? (1 + k * 0.62 + Math.max(0, k - 1) * 0.18)
+    : (2.42 * Math.pow(1.62, n - 3));
   return {
     level: n,
     name: n <= 3 ? theme.name : `ABYSSAL WYRM ${n}`,
     paletteIdx: k % LEVEL_THEMES.length,
     theme,
-    segs: Math.min(80, 49 + k * 7),
-    hpMult: 1 + k * 0.62 + Math.max(0, k - 1) * 0.18,
-    speedMult: Math.min(1.42, 1 + k * 0.11),
-    dmgMult: 1 + k * 0.18,
-    flightUnlock: Math.min(0.84, 0.72 + k * 0.05),
-    flightCdMult: Math.max(0.62, 1 - k * 0.11),
-    fireballCdMult: Math.max(0.58, 1 - k * 0.12),
-    fireballCount: Math.min(4, 1 + Math.floor(k * 0.85)),
-    frenzyFireballs: Math.min(6, 3 + k),
+    segs: Math.min(84, 49 + k * 7),
+    hpMult,
+    speedMult: Math.min(1.62, 1 + k * 0.11),
+    dmgMult: 1 + k * 0.2,
+    flightUnlock: Math.min(0.88, 0.72 + k * 0.05),
+    flightCdMult: Math.max(0.5, 1 - k * 0.11),
+    fireballCdMult: Math.max(0.45, 1 - k * 0.12),
+    fireballCount: Math.min(5, 1 + Math.floor(k * 0.85)),
+    frenzyFireballs: Math.min(7, 3 + k),
     doubleDive: n >= 3,
+    extraDives: n >= 6 ? 2 : (n >= 3 ? 1 : 0),
     scorchAlways: n >= 2,
     colsBonus: Math.min(3, k),
     rowsBonus: Math.min(2, Math.floor(k / 2)),
+    // Shifting / Collapsing Lava Bridges ramp up from Level 2 through Level 7+
+    bridgeFrac: n < 2 ? 0 : Math.min(0.6, 0.18 + (n - 2) * 0.1),
+    bridgeSlideFrac: n < 3 ? 0 : Math.min(0.48, 0.28 + (n - 3) * 0.07),
+    bridgeCycle: Math.max(4.8, 8.6 - (n - 2) * 0.72),
+    bridgeWarn: Math.max(1.1, 2.0 - (n - 2) * 0.18),
+    bridgeDown: Math.min(3.6, 2.7 + (n - 2) * 0.18),
   };
 }
 
@@ -193,11 +204,12 @@ function sfx(name) {
     case 'warn': tone(560, 0.12, 'sawtooth', 0.045, 780); tone(780, 0.15, 'sawtooth', 0.045, 960, 0.15); break;
     case 'slam': noise(0.38, 0.14); tone(75, 0.38, 'sawtooth', 0.12, 28); tone(120, 0.22, 'triangle', 0.08, 35); break;
     case 'fireball': noise(0.15, 0.06); tone(320, 0.18, 'sawtooth', 0.055, 130); break;
+    case 'bridge': noise(0.22, 0.045); tone(95, 0.26, 'sawtooth', 0.045, 58); break;
   }
 }
 
 // ============================================================ map generation
-function genMap(seed, colsBonus, rowsBonus) {
+function genMap(seed, colsBonus, rowsBonus, lcfg) {
   const rng = mulberry32(seed);
   const cols = 10 + ((rng() * 3) | 0) + (colsBonus || 0), rows = 7 + ((rng() * 2) | 0) + (rowsBonus || 0);
   const N = cols * rows;
@@ -246,6 +258,44 @@ function genMap(seed, colsBonus, rowsBonus) {
     if (hE[id]) fill(4 * c + 2, 4 * r, 2, 2);
     if (vE[id]) fill(4 * c, 4 * r + 2, 2, 2);
   }
+
+  // Shifting / Collapsing Lava Bridges (Levels 2+, denser & faster through Levels 6-7+)
+  const bridgeMap = new Int16Array(tw * th).fill(-1);
+  const bridges = [];
+  if (lcfg && lcfg.bridgeFrac > 0) {
+    const bcands = [];
+    for (let id = 0; id < N; id++) {
+      const c = id % cols, r = (id / cols) | 0;
+      if (hE[id]) bcands.push({ orient: 'h', tx: 4 * c + 2, ty: 4 * r, a: id, b: id + 1 });
+      if (vE[id]) bcands.push({ orient: 'v', tx: 4 * c, ty: 4 * r + 2, a: id, b: id + cols });
+    }
+    for (let i = bcands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = bcands[i]; bcands[i] = bcands[j]; bcands[j] = t; }
+    const count = Math.max(4, Math.floor(bcands.length * lcfg.bridgeFrac));
+    for (let i = 0; i < Math.min(count, bcands.length); i++) {
+      const bc = bcands[i];
+      const bi = bridges.length;
+      const x0 = MARGIN + bc.tx * T, y0 = MARGIN + bc.ty * T;
+      const cycle = lcfg.bridgeCycle * (0.88 + rng() * 0.24);
+      bridges.push({
+        i: bi, orient: bc.orient, kind: rng() < (lcfg.bridgeSlideFrac || 0) ? 'slide' : 'sink',
+        slideDir: rng() < 0.5 ? -1 : 1,
+        tx: bc.tx, ty: bc.ty, a: bc.a, b: bc.b,
+        x0, y0, cx: x0 + T, cy: y0 + T,
+        cycle, warnDur: lcfg.bridgeWarn, downDur: lcfg.bridgeDown,
+        phase: rng() * cycle,
+        state: 'up', open: false, shift: 0, warnFrac: 0, warned: false,
+      });
+      for (let y = bc.ty; y < bc.ty + 2; y++) for (let x = bc.tx; x < bc.tx + 2; x++) bridgeMap[y * tw + x] = bi;
+    }
+    bridges.sort((a, b) => a.y0 - b.y0);
+    // Keep bridgeMap indices synced after sorting north -> south
+    bridgeMap.fill(-1);
+    for (let bi = 0; bi < bridges.length; bi++) {
+      const b = bridges[bi]; b.i = bi;
+      for (let y = b.ty; y < b.ty + 2; y++) for (let x = b.tx; x < b.tx + 2; x++) bridgeMap[y * tw + x] = bi;
+    }
+  }
+
   // decorative braziers on outer corners of select 3/4-way junctions (non-blocking)
   const braziers = [];
   for (let id = 0; id < N; id++) {
@@ -257,19 +307,33 @@ function genMap(seed, colsBonus, rowsBonus) {
     }
   }
   return {
-    seed, cols, rows, N, hE, vE, adj, tw, th, solid, braziers,
+    seed, cols, rows, N, hE, vE, adj, tw, th, solid, bridges, bridgeMap, braziers,
     W: MARGIN * 2 + tw * T, H: MARGIN * 2 + th * T,
     nx: (c) => MARGIN + HW + c * S, ny: (r) => MARGIN + HW + r * S,
   };
 }
 const nodeX = (M, id) => M.nx(id % M.cols);
 const nodeY = (M, id) => M.ny((id / M.cols) | 0);
-function isSolidTile(M, tx, ty) { return tx >= 0 && ty >= 0 && tx < M.tw && ty < M.th && M.solid[ty * M.tw + tx] === 1; }
-function walkable(M, x, y) { return isSolidTile(M, Math.floor((x - MARGIN) / T), Math.floor((y - MARGIN) / T)); }
+function isStaticSolid(M, tx, ty) {
+  if (tx < 0 || ty < 0 || tx >= M.tw || ty >= M.th) return false;
+  const idx = ty * M.tw + tx;
+  return M.solid[idx] === 1 && (!M.bridgeMap || M.bridgeMap[idx] < 0);
+}
+function isSolidTile(M, tx, ty, allowBridgeGap) {
+  if (tx < 0 || ty < 0 || tx >= M.tw || ty >= M.th) return false;
+  const idx = ty * M.tw + tx;
+  if (M.solid[idx] !== 1) return false;
+  if (!allowBridgeGap && M.bridgeMap) {
+    const bi = M.bridgeMap[idx];
+    if (bi >= 0 && M.bridges[bi].open) return false;
+  }
+  return true;
+}
+function walkable(M, x, y, allowBridgeGap) { return isSolidTile(M, Math.floor((x - MARGIN) / T), Math.floor((y - MARGIN) / T), allowBridgeGap); }
 const CIRC = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
-function circleWalkable(M, x, y, r) {
-  if (!walkable(M, x, y)) return false;
-  for (let i = 0; i < 8; i++) if (!walkable(M, x + CIRC[i][0] * r, y + CIRC[i][1] * r)) return false;
+function circleWalkable(M, x, y, r, allowBridgeGap) {
+  if (!walkable(M, x, y, allowBridgeGap)) return false;
+  for (let i = 0; i < 8; i++) if (!walkable(M, x + CIRC[i][0] * r, y + CIRC[i][1] * r, allowBridgeGap)) return false;
   return true;
 }
 function bfsDist(M, src) {
@@ -295,15 +359,16 @@ function renderMap(M) {
   const quad = (a, b, c, d) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath(); };
   const rng = mulberry32(M.seed ^ 0x9e3779b9);
 
-  // sculpted pillars descending into volcanic mist
+  // sculpted pillars descending into volcanic mist (never under dynamic shifting bridges!)
   const pill = [];
   for (let id = 0; id < M.N; id++) {
     const deg = M.adj[id].length;
     if (deg >= 3 || rng() < 0.55) pill.push([nodeX(M, id), nodeY(M, id) + 4, 17, 13]);
   }
   for (let id = 0; id < M.N; id++) {
-    if (M.hE[id] && rng() < 0.2) pill.push([nodeX(M, id) + S / 2, nodeY(M, id) + 4, 14, 11]);
-    if (M.vE[id] && rng() < 0.2) pill.push([nodeX(M, id), nodeY(M, id) + S / 2 + 4, 14, 11]);
+    const c = id % M.cols, r = (id / M.cols) | 0;
+    if (M.hE[id] && rng() < 0.2 && isStaticSolid(M, 4 * c + 2, 4 * r)) pill.push([nodeX(M, id) + S / 2, nodeY(M, id) + 4, 14, 11]);
+    if (M.vE[id] && rng() < 0.2 && isStaticSolid(M, 4 * c, 4 * r + 2)) pill.push([nodeX(M, id), nodeY(M, id) + S / 2 + 4, 14, 11]);
   }
   pill.sort((a, b) => a[1] - b[1]);
   for (const [px, py, hx, hy] of pill) {
@@ -338,8 +403,8 @@ function renderMap(M) {
     g.beginPath(); g.moveTo(X(x1 - 1, y1), Y(y1, zt)); g.lineTo(X(x1 - 1, y1), Y(y1, zb + 90)); g.stroke();
   }
 
-  // stone walkway tiles, north -> south
-  const solid = (tx, ty) => isSolidTile(M, tx, ty);
+  // permanent stone walkway tiles, north -> south (shifting bridges render dynamically!)
+  const solid = (tx, ty) => isStaticSolid(M, tx, ty);
   for (let ty = 0; ty < M.th; ty++) {
     for (let tx = 0; tx < M.tw; tx++) {
       if (!solid(tx, ty)) continue;
@@ -423,7 +488,7 @@ function renderMap(M) {
   mg.fillStyle = 'rgba(18,7,4,0.72)'; mg.fillRect(0, 0, mm.width, mm.height);
   mg.strokeStyle = 'rgba(255,196,100,0.45)'; mg.lineWidth = 2; mg.strokeRect(0, 0, mm.width, mm.height);
   mg.fillStyle = '#c4a892';
-  for (let ty = 0; ty < M.th; ty++) for (let tx = 0; tx < M.tw; tx++) if (solid(tx, ty)) mg.fillRect(tx * 3, ty * 3, 3, 3);
+  for (let ty = 0; ty < M.th; ty++) for (let tx = 0; tx < M.tw; tx++) if (M.solid[ty * M.tw + tx] === 1) mg.fillRect(tx * 3, ty * 3, 3, 3);
   return { canvas: cv, w, h, mini: mm };
 }
 
@@ -501,7 +566,7 @@ function newGame(isPreview, carryOver) {
   const prevDeck = carryOver ? G.deck : null;
 
   const seed = ((Math.random() * 2147483647) | 0) ^ (Date.now() & 0xffff);
-  const M = genMap(seed, lcfg.colsBonus, lcfg.rowsBonus), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
+  const M = genMap(seed, lcfg.colsBonus, lcfg.rowsBonus, lcfg), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
   G.seed = seed; G.M = M; G.R = R;
   const pn = [];
   for (let i = 0; i < M.N; i++) if (M.adj[i].length >= 2) pn.push(i);
@@ -592,16 +657,18 @@ function newGame(isPreview, carryOver) {
   renderKeyRing();
   const tf = $('tick-flight');
   if (tf) tf.style.left = Math.round(lcfg.flightUnlock * 100) + '%';
-  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}!` : 'Find 🔑 keys for armored vaults — dragon awakens soon!', 2.8);
+  const brNote = M.bridges && M.bridges.length ? ' · ⚠️ SHIFTING BRIDGES (DASH GAPS!)' : '';
+  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}${brNote}` : 'Find 🔑 keys for armored vaults — dragon awakens soon!', 3.0);
 }
 
 // ------------------------------------------------------------ chests & armored metal vaults
 function chestSpots(M) {
   const s = [];
   for (let id = 0; id < M.N; id++) {
+    const c = id % M.cols, r = (id / M.cols) | 0;
     const x = nodeX(M, id), y = nodeY(M, id);
-    if (M.hE[id]) s.push({ x: x + S / 2, y });
-    if (M.vE[id]) s.push({ x, y: y + S / 2 });
+    if (M.hE[id] && isStaticSolid(M, 4 * c + 2, 4 * r)) s.push({ x: x + S / 2, y });
+    if (M.vE[id] && isStaticSolid(M, 4 * c, 4 * r + 2)) s.push({ x, y: y + S / 2 });
     if (M.adj[id].length >= 3) s.push({ x, y });
   }
   return s;
@@ -1063,10 +1130,11 @@ function startDragonFlight(D) {
   F.soarAng = Math.atan2(D.dir.y, D.dir.x);
   F.lastTrailS = D.sHead;
   const frenzy = dragonHpFrac(D) <= 0.35;
-  F.divesLeft = (frenzy && (lcfg.doubleDive || G.difficulty === 'hard')) ? 1 : 0;
+  const ex = lcfg.extraDives != null ? lcfg.extraDives : (lcfg.doubleDive ? 1 : 0);
+  F.divesLeft = frenzy ? Math.max(ex, G.difficulty === 'hard' ? 1 : 0) : 0;
   D.roarT = 1.0; D.chargeT = 0; D.kb = 0;
   D.trail.push({ x: D.x, y: D.y, z: 0, s: D.sHead });
-  banner(F.count === 1 ? '🪽 THE DRAGON TAKES FLIGHT!' : (F.divesLeft > 0 ? '🪽 DOUBLE DIVE INCOMING!' : '🪽 DRAGON AIRBORNE!'), 2.0);
+  banner(F.count === 1 ? '🪽 THE DRAGON TAKES FLIGHT!' : (F.divesLeft >= 2 ? '🪽 TRIPLE DIVE INCOMING!' : F.divesLeft > 0 ? '🪽 DOUBLE DIVE INCOMING!' : '🪽 DRAGON AIRBORNE!'), 2.0);
   sfx('roar'); shake(6);
   burst(D.x, D.y, 16, 26, ['#ff8c20', '#ffe066', '#ff3a1a'], 200, 0.75, 3.4, -40, true);
   return true;
@@ -1734,7 +1802,7 @@ function obstacleBlocked(x, y, ox, oy, ignoreDragon) {
   }
   return false;
 }
-function canStand(x, y, ox, oy, ignoreDragon) { return circleWalkable(G.M, x, y, PR) && !obstacleBlocked(x, y, ox, oy, ignoreDragon); }
+function canStand(x, y, ox, oy, ignoreDragon) { return circleWalkable(G.M, x, y, PR, !!ignoreDragon) && !obstacleBlocked(x, y, ox, oy, ignoreDragon); }
 function movePlayer(dt) {
   const P = G.player, st = G.stats, M = G.M;
   const dashing = P.dashT > 0;
@@ -1790,15 +1858,19 @@ function movePlayer(dt) {
     if (d < lim && d > 0.001) {
       const nx = (P.x - o.x) / d, ny = (P.y - o.y) / d, ov = lim - d;
       for (const [mx, my] of [[nx * ov, ny * ov], [nx * ov, 0], [0, ny * ov]]) {
-        if (circleWalkable(M, P.x + mx, P.y + my, PR)) { P.x += mx; P.y += my; return; }
+        if (circleWalkable(M, P.x + mx, P.y + my, PR, dashing)) { P.x += mx; P.y += my; return; }
       }
     }
   };
   for (const c of G.chests) push(c);
   if (!dashing) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
-  if (!circleWalkable(M, P.x, P.y, PR)) {
-    if (circleWalkable(M, ox, oy, PR)) { P.x = ox; P.y = oy; }
-    else { const nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn); }
+  if (!circleWalkable(M, P.x, P.y, PR, dashing)) {
+    if (circleWalkable(M, ox, oy, PR, dashing)) { P.x = ox; P.y = oy; }
+    else if (walkable(M, P.x, P.y, true)) {
+      // Standing on a collapsed lava bridge gap — handled smoothly by updateBridges()!
+    } else {
+      const nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn);
+    }
   }
 }
 function updatePlayer(dt) {
@@ -2095,6 +2167,7 @@ G.debug = {
   usePotion() { return usePotion(); },
   useItem() { return useActiveItem(); },
   nextLevel() { nextLevel(); },
+  setLevel(n) { G.level = Math.max(1, n | 0); newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true); },
   toggleFP(force) { return toggleFirstPerson(force); },
   spawnKey(col) { const P = G.player; return spawnPickup(P.x + 56, P.y, 'key_' + (col || 'ruby'), true); },
   spawnMetalChest(col) { const P = G.player; const c = makeChest(P.x + 84, P.y, col || 'ruby'); G.chests.push(c); return c; },
@@ -2111,11 +2184,66 @@ G.debug = {
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
   updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, makeChest, openChest, unlockMetalChest, toggleFirstPerson,
+  pickAutoTarget, update, updateBridges, makeChest, openChest, unlockMetalChest, toggleFirstPerson,
   triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
 };
 
 // ============================================================ update
+function updateBridges(dt) {
+  const M = G.M, P = G.player;
+  if (!M || !M.bridges || !M.bridges.length) return;
+  const tr = 0.36;
+  for (let i = 0; i < M.bridges.length; i++) {
+    const b = M.bridges[i];
+    const u = (G.time + b.phase) % b.cycle;
+    const upDur = Math.max(1.2, b.cycle - b.warnDur - b.downDur);
+    if (u < upDur) {
+      b.state = 'up'; b.open = false; b.shift = 0; b.warnFrac = 0; b.warned = false;
+    } else if (u < upDur + b.warnDur) {
+      b.state = 'warn'; b.open = false; b.shift = 0;
+      b.warnFrac = (u - upDur) / b.warnDur;
+      if (!b.warned) {
+        b.warned = true;
+        if (P && hyp(b.cx - P.x, b.cy - P.y) < 260) sfx('bridge');
+      }
+      if (P && hyp(b.cx - P.x, b.cy - P.y) < 340 && Math.random() < dt * 9) {
+        G.parts.push({ x: b.cx + rnd(-22, 22), y: b.cy + rnd(-22, 22), z: 2, vx: rnd(-10, 10), vy: rnd(-10, 10), vz: rnd(26, 60), life: 0.38, max: 0.38, col: Math.random() < 0.5 ? '#ffaa22' : '#ff4d12', size: 2.5, grav: -30, glow: true });
+      }
+    } else {
+      const dT = u - (upDur + b.warnDur);
+      b.state = 'down'; b.warnFrac = 0;
+      b.shift = dT < tr ? dT / tr : (dT > b.downDur - tr ? Math.max(0, (b.downDur - dT) / tr) : 1);
+      b.open = b.shift > 0.38;
+    }
+  }
+  // If player isn't mid-dash and ends up over a retracted lava gap: clutch-land if dash-invul, else sear & bounce safely!
+  if (P && !P.dead && P.dashT <= 0 && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
+    const tx = Math.floor((P.x - MARGIN) / T), ty = Math.floor((P.y - MARGIN) / T);
+    const bi = M.bridgeMap[ty * M.tw + tx];
+    const br = bi >= 0 ? M.bridges[bi] : null;
+    let targetId = nearestNode(M, P.x, P.y);
+    if (br) {
+      const ax = nodeX(M, br.a), ay = nodeY(M, br.a), bx = nodeX(M, br.b), by = nodeY(M, br.b);
+      if (P.dashInvul > 0) {
+        // Clutch leap landing: carry forward to the far side of the dash!
+        const da = (ax - P.x) * P.dashDirX + (ay - P.y) * P.dashDirY;
+        const db = (bx - P.x) * P.dashDirX + (by - P.y) * P.dashDirY;
+        targetId = da >= db ? br.a : br.b;
+        P.x = nodeX(M, targetId); P.y = nodeY(M, targetId);
+        addText(P.x, P.y - 38, '💨 GAP LEAP!', '#7cf4ff', 16);
+        G.rings.push({ x: P.x, y: P.y, r: 4, max: 36, life: 0.25, maxLife: 0.25, col: '110,235,255' });
+        return;
+      }
+      targetId = hyp(ax - P.x, ay - P.y) <= hyp(bx - P.x, by - P.y) ? br.a : br.b;
+    }
+    const sx = P.x, sy = P.y;
+    P.x = nodeX(M, targetId); P.y = nodeY(M, targetId);
+    hurtPlayer(Math.round(20 * curLvl().dmgMult));
+    burst(sx, sy, 6, 22, ['#ff6014', '#ffe066', '#ff2800'], 190, 0.55, 3.2, 200, true);
+    addText(P.x, P.y - 38, '🔥 BRIDGE COLLAPSED!', '#ff8c3a', 17);
+  }
+}
+
 function updateEmbers(dt) {
   if (!G.embers.length) {
     for (let i = 0; i < 38; i++) {
@@ -2163,6 +2291,8 @@ function update(dt) {
     if (G.grace > 0) { G.bannerT = 1; const t = `Level ${G.level} awakens in ` + Math.ceil(G.grace); const b = $('banner'); if (b.textContent !== t) b.textContent = t; b.classList.add('on'); }
     else { banner(`🐉 ${curLvl().name} hunts!`, 2.0); sfx('roar'); }
   }
+  updateBridges(dt);
+  if (G.state !== 'playing') return;
   updatePlayer(dt);
   if (G.state !== 'playing') return;
   updatePickups(dt);
@@ -2318,7 +2448,48 @@ function buildSprites() {
     });
   }
 
-  // 4) glossy 3D cyan player body + head
+  // 4) pre-rendered 3D Shifting / Collapsing Lava Bridge slabs (56x56 world -> 80x76 oblique sprite)
+  const mkBridge = (warn) => makeCanvas(82, 78, (g) => {
+    g.translate(4, 4);
+    const W = T * 2, X = (x, y) => x + SKX * y, Y = (y, z) => SKY * y - z;
+    const quad = (a, b, c, d) => { g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.lineTo(d[0], d[1]); g.closePath(); };
+    // South cliff face
+    const wg = g.createLinearGradient(0, Y(W, 0), 0, Y(W, -DEPTH));
+    wg.addColorStop(0, warn ? '#853816' : '#4a352b');
+    wg.addColorStop(0.55, warn ? '#b84812' : '#30201a');
+    wg.addColorStop(1, warn ? '#ff9d28' : '#b84a18');
+    g.fillStyle = wg;
+    quad([X(0, W), Y(W, 0)], [X(W, W), Y(W, 0)], [X(W, W), Y(W, -DEPTH)], [X(0, W), Y(W, -DEPTH)]); g.fill();
+    // West cliff face
+    const sg = g.createLinearGradient(0, Y(W, 0), 0, Y(W, -DEPTH));
+    sg.addColorStop(0, warn ? '#63260e' : '#31211b');
+    sg.addColorStop(1, warn ? '#d96416' : '#853616');
+    g.fillStyle = sg;
+    quad([X(0, 0), Y(0, 0)], [X(0, W), Y(W, 0)], [X(0, W), Y(W, -DEPTH)], [X(0, 0), Y(0, -DEPTH)]); g.fill();
+    // Top stone slab (distinct iron-rimmed volcanic drawbridge look!)
+    g.fillStyle = warn ? '#7a3316' : '#4b3b34';
+    quad([X(0, 0), Y(0, 0)], [X(W, 0), Y(0, 0)], [X(W, W), Y(W, 0)], [X(0, W), Y(W, 0)]); g.fill();
+    // Cross-seams & glowing magma rune fissures
+    g.strokeStyle = warn ? '#ffe366' : 'rgba(255,148,46,0.68)';
+    g.lineWidth = warn ? 2.4 : 1.5;
+    g.beginPath();
+    g.moveTo(X(W * 0.5, 4), Y(4, 0)); g.lineTo(X(W * 0.5, W - 4), Y(W - 4, 0));
+    g.moveTo(X(4, W * 0.5), Y(W * 0.5, 0)); g.lineTo(X(W - 4, W * 0.5), Y(W * 0.5, 0));
+    g.stroke();
+    // Glowing border trim & corner iron bolts
+    g.strokeStyle = warn ? '#fff08a' : 'rgba(255,175,75,0.78)';
+    g.lineWidth = warn ? 2.4 : 1.8;
+    quad([X(1.5, 1.5), Y(1.5, 0)], [X(W - 1.5, 1.5), Y(1.5, 0)], [X(W - 1.5, W - 1.5), Y(W - 1.5, 0)], [X(1.5, W - 1.5), Y(W - 1.5, 0)]);
+    g.stroke();
+    g.fillStyle = warn ? '#fff8b8' : '#ffb44a';
+    for (const [bx, by] of [[7, 7], [W - 7, 7], [7, W - 7], [W - 7, W - 7]]) {
+      g.beginPath(); g.ellipse(X(bx, by), Y(by, 0), 2.8, 1.8, 0, 0, TAU); g.fill();
+    }
+  });
+  SPR.bridgeIso = mkBridge(false);
+  SPR.bridgeIsoWarn = mkBridge(true);
+
+  // 5) glossy 3D cyan player body + head
   SPR.pBody = makeCanvas(28, 32, (g) => {
     const bg = g.createRadialGradient(11.5, 13, 1.5, 14, 16, 10);
     bg.addColorStop(0, '#8fe2ff'); bg.addColorStop(0.5, '#2596ff'); bg.addColorStop(1, '#124ab5');
@@ -2759,6 +2930,44 @@ function drawPickups() {
   ctx.textBaseline = 'alphabetic';
 }
 
+function drawBridges(M) {
+  if (!M || !M.bridges || !M.bridges.length) return;
+  const P = G.player;
+  for (let i = 0; i < M.bridges.length; i++) {
+    const b = M.bridges[i];
+    const baseX = b.x0 + SKX * b.y0, baseY = SKY * b.y0;
+    if (!inView(baseX + 36, baseY + 20, 96)) continue;
+    // When gap is open, show molten magma glow in the chasm + subtle DASH hint if player is right at the ledge!
+    if (b.open) {
+      const gx = b.cx + SKX * b.cy, gy = SKY * b.cy;
+      ctx.globalAlpha = 0.45 + 0.2 * Math.sin(G.time * 7 + b.phase);
+      ctx.drawImage(SPR.glowFire, gx - 34, gy - 20, 68, 40);
+      ctx.globalAlpha = 1;
+      if (P && hyp(b.cx - P.x, b.cy - P.y) < 108) {
+        ctx.textAlign = 'center'; ctx.font = '900 10px system-ui,sans-serif';
+        ctx.fillStyle = '#9cf6ff';
+        ctx.fillText('💨 DASH GAP', gx, gy + 4);
+      }
+    }
+    let wx = b.x0, wy = b.y0, dz = 0, alpha = 1;
+    if (b.kind === 'sink') {
+      dz = b.shift * 48;
+      alpha = clamp(1 - b.shift * 0.85, 0.14, 1);
+    } else {
+      // Sliding drawbridge shifts perpendicular to its road!
+      if (b.orient === 'h') wy += b.slideDir * b.shift * 54;
+      else wx += b.slideDir * b.shift * 54;
+      alpha = clamp(1 - b.shift * 0.28, 0.72, 1);
+    }
+    const jitter = b.state === 'warn' ? Math.sin(G.time * 52 + b.phase) * (1.2 + b.warnFrac * 1.8) : 0;
+    const sx = wx + SKX * wy - 4 + jitter, sy = SKY * wy - 4 + dz;
+    ctx.globalAlpha = alpha;
+    const useWarn = b.state === 'warn' && (Math.sin(G.time * (14 + b.warnFrac * 18) + b.phase) > -0.25);
+    ctx.drawImage(useWarn ? SPR.bridgeIsoWarn : SPR.bridgeIso, sx, sy);
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawWorld() {
   const R = G.R, D = G.dragon, P = G.player;
 
@@ -2772,6 +2981,7 @@ function drawWorld() {
     ctx.drawImage(R.canvas, mx0 * MAP_K, my0 * MAP_K, mw * MAP_K, mh * MAP_K, mx0 - PADX, my0 - PADY, mw, mh);
   }
 
+  drawBridges(G.M);
   drawBraziers(G.M);
   drawHazards();
   drawDiveTelegraph(D);
@@ -3045,38 +3255,58 @@ function renderFirstPerson(ox, oy) {
   const solid = (tx, ty) => isSolidTile(M, tx, ty);
   for (let i = 0; i < tiles.length; i++) {
     const [, tx, ty, d] = tiles[i];
-    const x0 = MARGIN + tx * T, x1 = x0 + T, y0 = MARGIN + ty * T, y1 = y0 + T;
-    const c00 = toCam(x0, y0, 0), c10 = toCam(x1, y0, 0), c11 = toCam(x1, y1, 0), c01 = toCam(x0, y1, 0);
+    const bi = M.bridgeMap ? M.bridgeMap[ty * M.tw + tx] : -1;
+    const br = bi >= 0 ? M.bridges[bi] : null;
+    if (br && br.kind === 'sink' && br.shift > 0.92) continue;
+
+    let oxW = 0, oyW = 0, zTop = 0;
+    if (br) {
+      if (br.kind === 'sink') zTop = -br.shift * 40;
+      else if (br.orient === 'h') oyW = br.slideDir * br.shift * 54;
+      else oxW = br.slideDir * br.shift * 54;
+    }
+    const x0 = MARGIN + tx * T + oxW, x1 = x0 + T, y0 = MARGIN + ty * T + oyW, y1 = y0 + T;
+    const c00 = toCam(x0, y0, zTop), c10 = toCam(x1, y0, zTop), c11 = toCam(x1, y1, zTop), c01 = toCam(x0, y1, zTop);
     const fog = clamp((d - 110) / 320, 0, 0.72);
     const alt = ((tx + ty) & 1) ? 3 : 0;
 
     // Exposed basalt cliff drop-offs facing the camera
-    const wallL = Math.round(16 - fog * 7);
     const wallFill = `rgb(${Math.round(52 + fog * 42)},${Math.round(30 + fog * 14)},${Math.round(22 + fog * 4)})`;
     const wallSide = `rgb(${Math.round(38 + fog * 36)},${Math.round(22 + fog * 12)},${Math.round(18 + fog * 4)})`;
-    if (!solid(tx, ty - 1) && P.y < y0) {
-      drawQuad3D(c00, c10, toCam(x1, y0, -36), toCam(x0, y0, -36), wallFill, 'rgba(255,140,45,0.28)', 1);
+    const isBridgeOpen = br ? br.open : false;
+    const zBot = zTop - 36;
+    if ((isBridgeOpen || !solid(tx, ty - 1)) && P.y < y0) {
+      drawQuad3D(c00, c10, toCam(x1, y0, zBot), toCam(x0, y0, zBot), wallFill, 'rgba(255,140,45,0.28)', 1);
     }
-    if (!solid(tx, ty + 1) && P.y > y1) {
-      drawQuad3D(c11, c01, toCam(x0, y1, -36), toCam(x1, y1, -36), wallFill, 'rgba(255,140,45,0.28)', 1);
+    if ((isBridgeOpen || !solid(tx, ty + 1)) && P.y > y1) {
+      drawQuad3D(c11, c01, toCam(x0, y1, zBot), toCam(x1, y1, zBot), wallFill, 'rgba(255,140,45,0.28)', 1);
     }
-    if (!solid(tx - 1, ty) && P.x < x0) {
-      drawQuad3D(c01, c00, toCam(x0, y0, -36), toCam(x0, y1, -36), wallSide, 'rgba(255,120,40,0.24)', 1);
+    if ((isBridgeOpen || !solid(tx - 1, ty)) && P.x < x0) {
+      drawQuad3D(c01, c00, toCam(x0, y0, zBot), toCam(x0, y1, zBot), wallSide, 'rgba(255,120,40,0.24)', 1);
     }
-    if (!solid(tx + 1, ty) && P.x > x1) {
-      drawQuad3D(c10, c11, toCam(x1, y1, -36), toCam(x1, y0, -36), wallSide, 'rgba(255,120,40,0.24)', 1);
+    if ((isBridgeOpen || !solid(tx + 1, ty)) && P.x > x1) {
+      drawQuad3D(c10, c11, toCam(x1, y1, zBot), toCam(x1, y0, zBot), wallSide, 'rgba(255,120,40,0.24)', 1);
     }
 
-    // Top volcanic stone slab
-    const baseR = Math.round(lerp(76 + alt * 3, 128, fog));
-    const baseG = Math.round(lerp(60 + alt * 2, 56, fog));
-    const baseB = Math.round(lerp(52 + alt * 2, 30, fog));
-    drawQuad3D(c00, c10, c11, c01, `rgb(${baseR},${baseG},${baseB})`, `rgba(22,8,4,${(0.35 - fog * 0.2).toFixed(2)})`, 0.9);
+    // Top volcanic stone slab (shifting bridges glow warm amber, pulsing molten gold during warning!)
+    let topFill;
+    if (br) {
+      const warnGlow = br.state === 'warn' && Math.sin(G.time * (14 + br.warnFrac * 18) + br.phase) > -0.25;
+      if (warnGlow) topFill = `rgb(${Math.round(lerp(175, 195, fog))},${Math.round(lerp(82, 72, fog))},${Math.round(lerp(24, 24, fog))})`;
+      else topFill = `rgb(${Math.round(lerp(92 + alt * 3, 138, fog))},${Math.round(lerp(66 + alt * 2, 58, fog))},${Math.round(lerp(48, 30, fog))})`;
+    } else {
+      const baseR = Math.round(lerp(76 + alt * 3, 128, fog));
+      const baseG = Math.round(lerp(60 + alt * 2, 56, fog));
+      const baseB = Math.round(lerp(52 + alt * 2, 30, fog));
+      topFill = `rgb(${baseR},${baseG},${baseB})`;
+    }
+    drawQuad3D(c00, c10, c11, c01, topFill, br ? 'rgba(255,165,55,0.55)' : `rgba(22,8,4,${(0.35 - fog * 0.2).toFixed(2)})`, br ? 1.3 : 0.9);
 
     // Bright beveled walkway edges so corridors & turns read unmistakably in 3D!
-    const eN = !solid(tx, ty - 1), eS = !solid(tx, ty + 1), eW = !solid(tx - 1, ty), eE = !solid(tx + 1, ty);
+    const eN = isBridgeOpen || !solid(tx, ty - 1), eS = isBridgeOpen || !solid(tx, ty + 1);
+    const eW = isBridgeOpen || !solid(tx - 1, ty), eE = isBridgeOpen || !solid(tx + 1, ty);
     if (eN || eS || eW || eE) {
-      ctx.strokeStyle = `rgba(255,198,125,${(0.72 - fog * 0.45).toFixed(2)})`;
+      ctx.strokeStyle = br ? `rgba(255,225,115,${(0.85 - fog * 0.4).toFixed(2)})` : `rgba(255,198,125,${(0.72 - fog * 0.45).toFixed(2)})`;
       ctx.lineWidth = Math.max(1.2, 2.2 - fog);
       ctx.beginPath();
       if (eN) drawEdge3D(c00, c10);
@@ -3085,7 +3315,6 @@ function renderFirstPerson(ox, oy) {
       if (eE) drawEdge3D(c10, c11);
       ctx.stroke();
     }
-    void wallL;
   }
 
   // 3) Ground rings (dive telegraph & scorch hazards)
@@ -3315,6 +3544,16 @@ function drawOverlay() {
   const mx = cw - mw - 12, my = 56;
   ctx.globalAlpha = 0.92; ctx.drawImage(mm, mx, my, mw, mh); ctx.globalAlpha = 1;
   const mp = (x, y) => [mx + ((x - MARGIN) / T) * 3 * sc, my + ((y - MARGIN) / T) * 3 * sc];
+  if (G.M && G.M.bridges && G.M.bridges.length) {
+    const bw = 6 * sc;
+    for (let i = 0; i < G.M.bridges.length; i++) {
+      const b = G.M.bridges[i];
+      if (!b.open && b.state !== 'warn') continue;
+      const [bx, by] = mp(b.x0, b.y0);
+      ctx.fillStyle = b.open ? '#2c0904' : '#ffaa28';
+      ctx.fillRect(bx, by, bw, bw);
+    }
+  }
   for (const c of G.chests) {
     const [x, y] = mp(c.x, c.y);
     ctx.fillStyle = c.locked ? KEY_COLORS[c.keyColor].col : '#ffd23a';

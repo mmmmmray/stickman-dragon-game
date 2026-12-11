@@ -82,12 +82,12 @@
       apply: function (s) { add(s, 'chestDamageMult', 0.4, 1, 6); } },
 
     { id: 'lifeblood', name: 'Lifeblood', emoji: '❤️',
-      desc: '+20 max HP (healed), +0.4 HP/s regen, +1% lifesteal',
+      desc: '+15 max HP (healed), +0.25 HP/s regen, +0.5% lifesteal',
       apply: function (s, g) {
-        add(s, 'maxHp', 20, 1, 500);
-        add(s, 'regen', 0.4, 0, 8);
-        add(s, 'lifestealPct', 0.01, 0, 0.12);
-        heal(g, 20, s);
+        add(s, 'maxHp', 15, 1, 500);
+        add(s, 'regen', 0.25, 0, 5);
+        add(s, 'lifestealPct', 0.005, 0, 0.08);
+        heal(g, 15, s);
       } },
 
     { id: 'aegis', name: 'Aegis', emoji: '🛡️',

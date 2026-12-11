@@ -129,20 +129,57 @@
   }
   .chip b { font-size: 11px; color: var(--gold); margin-left: 2px; }
 
+  #actions {
+    position: absolute; right: 16px; bottom: 18px;
+    display: flex; align-items: flex-end; gap: 10px;
+    pointer-events: none;
+  }
+  .actbtn {
+    position: relative; pointer-events: auto;
+    width: 56px; height: 56px; border-radius: 50%;
+    border: 2px solid rgba(255, 220, 140, 0.75);
+    background: radial-gradient(circle at 32% 30%, rgba(255, 195, 80, 0.35), rgba(26, 12, 6, 0.92));
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+    color: #fff6dc; font-weight: 900; font-size: 10px; letter-spacing: 0.4px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; padding: 0; font-family: inherit;
+  }
+  .actbtn span.di { font-size: 21px; line-height: 22px; }
+  .actbtn span.ak { font-size: 9px; opacity: 0.85; margin-top: 1px; }
+  .actbtn .cnt {
+    position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px;
+    padding: 0 5px; border-radius: 10px; background: #1e0b05;
+    border: 1.5px solid #ffd24a; color: #ffe885;
+    font-size: 11px; line-height: 17px; font-weight: 900; text-align: center;
+  }
+  .actbtn:active { transform: scale(0.9); }
+  .actbtn.empty { opacity: 0.4; border-color: rgba(255, 255, 255, 0.22); }
+  #potionbtn {
+    border-color: rgba(95, 245, 140, 0.82);
+    background: radial-gradient(circle at 32% 30%, rgba(70, 230, 120, 0.38), rgba(10, 34, 18, 0.92));
+  }
+  #potionbtn .cnt { border-color: #6bff95; color: #b8ffcb; }
   #dashbtn {
-    position: absolute; right: 20px; bottom: 22px;
-    pointer-events: auto;
+    position: relative; pointer-events: auto;
     width: 68px; height: 68px; border-radius: 50%;
-    border: 2.5px solid rgba(110, 230, 255, 0.8);
-    background: radial-gradient(circle at 32% 30%, rgba(70, 200, 255, 0.45), rgba(14, 34, 56, 0.9));
+    border: 2.5px solid rgba(110, 230, 255, 0.82);
+    background: radial-gradient(circle at 32% 30%, rgba(70, 200, 255, 0.45), rgba(14, 34, 56, 0.92));
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
     color: #e8fcff; font-weight: 900; font-size: 11px; letter-spacing: 0.7px;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-    cursor: pointer;
+    cursor: pointer; padding: 0; font-family: inherit;
   }
   #dashbtn span.di { font-size: 20px; line-height: 20px; }
   #dashbtn:active { transform: scale(0.9); }
   #dashbtn.cd { opacity: 0.48; border-color: rgba(255,255,255,0.28); }
+  .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .btn-row .btn { margin-top: 4px; }
+  .btn.sec {
+    background: linear-gradient(180deg, #523022 0%, #2d140c 100%);
+    color: #ffe3bc; border-color: rgba(255, 200, 120, 0.45);
+    box-shadow: 0 4px 0 #170804, 0 8px 18px rgba(0, 0, 0, 0.5);
+    font-size: clamp(14px, 2.2vw, 18px); padding: 11px 26px;
+  }
 
   #banner {
     position: fixed; left: 50%; top: 12.5%; transform: translateX(-50%);
@@ -276,7 +313,9 @@
     #hud-left { width: min(252px, 60vw); }
     .cards { gap: 12px; }
     .card { padding: 14px 10px; }
-    #dashbtn { width: 62px; height: 62px; right: 16px; bottom: 18px; }
+    #actions { right: 12px; bottom: 14px; gap: 8px; }
+    .actbtn { width: 50px; height: 50px; }
+    #dashbtn { width: 60px; height: 60px; }
   }
 </style>
 </head>
@@ -290,10 +329,10 @@
   </div>
   <div id="upgrades"></div>
   <div id="hud-mid">
-    <div class="lbl" id="dlabel"><span>🐉 VOLCANIC WYRM</span><span id="dphase">GROUND</span></div>
+    <div class="lbl" id="dlabel"><span id="dname">LVL 1 · VOLCANIC WYRM</span><span id="dphase">GROUND</span></div>
     <div class="bar">
       <i id="dfill"></i>
-      <div class="phase-tick" style="left:72%" title="Flight Phase"></div>
+      <div class="phase-tick" id="tick-flight" style="left:72%" title="Flight Phase"></div>
       <div class="phase-tick" style="left:35%" title="Frenzy Phase"></div>
       <span id="dtext"></span>
     </div>
@@ -303,7 +342,11 @@
     <button class="ibtn" id="pausebtn" title="Pause (P)">⏸</button>
     <button class="ibtn" id="mutebtn" title="Mute (M)">🔊</button>
   </div>
-  <button id="dashbtn" title="Dash / Dodge Roll (Space)"><span class="di">💨</span>DASH</button>
+  <div id="actions">
+    <button class="actbtn" id="potionbtn" title="Drink Health Potion (+45 HP) [Q]"><span class="di">🧪</span><span class="ak">Q</span><span class="cnt" id="potioncnt">1</span></button>
+    <button class="actbtn empty" id="itembtn" title="Use Active Item [E]"><span class="di" id="itemicon">💣</span><span class="ak">E</span><span class="cnt" id="itemcnt">0</span></button>
+    <button id="dashbtn" title="Dash / Dodge Roll [Space]"><span class="di">💨</span>DASH</button>
+  </div>
 </div>
 <div id="banner"></div>
 <div id="flash"></div>
@@ -311,15 +354,15 @@
 <div class="screen on" id="title">
   <div class="panel-box">
     <h1>🐉 DRAGON RUN</h1>
-    <p>Run the volcanic stone pathways above a sea of molten magma while a colossal scaled dragon hunts you down.</p>
-    <p>Shoot <b>treasure chests</b> to stack upgrades and shatter the dragon scale by scale. Watch the skies — when wounded, the dragon <b>spreads its wings and dives</b> from above. Use <b>Dash</b> to dodge its dive &amp; fireballs!</p>
+    <p>Run volcanic stone pathways above molten magma while escalating winged dragons hunt you across increasingly deadly levels.</p>
+    <p>Crack <b>treasure chests</b> for upgrades, grab glowing <b>🧪 Potions &amp; Tactical Relics</b> on the paths, and <b>Dash</b> out of diving attacks &amp; fireballs!</p>
     <div class="diff-row" role="group" aria-label="Difficulty">
       <button class="diff-btn active" id="diff-normal" data-diff="normal">🔥 Normal</button>
       <button class="diff-btn" id="diff-hard" data-diff="hard">💀 Hard</button>
     </div><br>
     <button class="btn" id="startbtn">▶ START</button>
     <div class="keys">
-      <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> move · <kbd>SPACE</kbd> / <kbd>SHIFT</kbd> dash · mouse aim · touch: drag + Dash button · <kbd>P</kbd> pause · <kbd>M</kbd> mute
+      <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> move · <kbd>SPACE</kbd> dash · <kbd>Q</kbd> potion · <kbd>E</kbd> item · <kbd>P</kbd> pause · <kbd>M</kbd> mute
     </div>
   </div>
 </div>
@@ -341,16 +384,19 @@
   <div class="panel-box">
     <h2 style="color:#ff6a4a">💀 You Were Devoured</h2>
     <div id="overstats" class="stats"></div>
-    <button class="btn" id="restartbtn">↻ RESTART</button>
+    <button class="btn" id="restartbtn">↻ RESTART (LVL 1)</button>
   </div>
 </div>
 
 <div class="screen" id="victory">
   <div class="panel-box">
-    <h1>🏆 VICTORY!</h1>
-    <p>The Volcanic Wyrm has been shattered scale by scale!</p>
+    <h1 id="wintitle">🏆 LEVEL 1 CLEARED!</h1>
+    <p id="winsub">The Volcanic Wyrm has been shattered scale by scale! Ready for a stronger wyrm?</p>
     <div id="winstats"></div>
-    <button class="btn" id="againbtn">↻ PLAY AGAIN</button>
+    <div class="btn-row">
+      <button class="btn" id="nextbtn">▶ NEXT LEVEL</button>
+      <button class="btn sec" id="againbtn">↻ NEW RUN</button>
+    </div>
   </div>
 </div>
 

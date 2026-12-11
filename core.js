@@ -24,20 +24,59 @@ const T = 28, HW = 28, S = 112, DEPTH = 38, SKX = 0.3, SKY = 0.55, MARGIN = 10;
 const PR = 9; // player radius
 const SEG_R = 20, HEAD_R = 25, CHEST_R = 22;
 
-// ============================================================ difficulty presets
+// ============================================================ difficulty & level scaling
 const DIFFICULTIES = {
   normal: {
-    hpMult: 1.0, speedMult: 1.0, flightCdP2: 15.5, flightCdP3: 10.5,
-    telegraphDur: 1.15, recoverDur: 1.15, fireballCd: 6.2, fireballSpd: 250,
-    diveDmg: 24, fireballDmg: 14, contactHead: 20, contactBody: 12,
+    hpMult: 1.0, speedMult: 1.0, flightCdP2: 14.0, flightCdP3: 9.5,
+    telegraphDur: 1.12, recoverDur: 1.05, fireballCd: 4.8, fireballSpd: 270,
+    diveDmg: 28, fireballDmg: 17, contactHead: 24, contactBody: 15, hazardDmg: 14,
   },
   hard: {
-    hpMult: 1.35, speedMult: 1.15, flightCdP2: 11.5, flightCdP3: 8.0,
-    telegraphDur: 0.95, recoverDur: 0.85, fireballCd: 4.5, fireballSpd: 295,
-    diveDmg: 30, fireballDmg: 18, contactHead: 26, contactBody: 15,
+    hpMult: 1.35, speedMult: 1.15, flightCdP2: 10.5, flightCdP3: 7.4,
+    telegraphDur: 0.92, recoverDur: 0.82, fireballCd: 3.6, fireballSpd: 315,
+    diveDmg: 34, fireballDmg: 22, contactHead: 30, contactBody: 19, hazardDmg: 18,
   },
 };
 const DASH_CD = 2.4, DASH_DUR = 0.24, DASH_INVUL = 0.44, DASH_MULT = 2.7;
+
+const LEVEL_THEMES = [
+  { name: 'VOLCANIC WYRM', headMain: '#e02418', headDark: '#6b0a06', headHi: '#ff6a46', snout: '#e84126', wing: '#cc2214' },
+  { name: 'OBSIDIAN WYRM', headMain: '#38303d', headDark: '#17111a', headHi: '#746680', snout: '#4a3d52', wing: '#4a1d42' },
+  { name: 'INFERNO ELDER', headMain: '#a6144a', headDark: '#47061e', headHi: '#ff4f8b', snout: '#c91c5a', wing: '#961042' },
+];
+function levelCfg(lvl) {
+  const n = Math.max(1, lvl | 0);
+  const k = n - 1;
+  const theme = LEVEL_THEMES[k % LEVEL_THEMES.length];
+  return {
+    level: n,
+    name: n <= 3 ? theme.name : `ABYSSAL WYRM ${n}`,
+    paletteIdx: k % LEVEL_THEMES.length,
+    theme,
+    segs: Math.min(80, 49 + k * 7),
+    hpMult: 1 + k * 0.62 + Math.max(0, k - 1) * 0.18,
+    speedMult: Math.min(1.42, 1 + k * 0.11),
+    dmgMult: 1 + k * 0.18,
+    flightUnlock: Math.min(0.84, 0.72 + k * 0.05),
+    flightCdMult: Math.max(0.62, 1 - k * 0.11),
+    fireballCdMult: Math.max(0.58, 1 - k * 0.12),
+    fireballCount: Math.min(4, 1 + Math.floor(k * 0.85)),
+    frenzyFireballs: Math.min(6, 3 + k),
+    doubleDive: n >= 3,
+    scorchAlways: n >= 2,
+    colsBonus: Math.min(3, k),
+    rowsBonus: Math.min(2, Math.floor(k / 2)),
+  };
+}
+
+// ============================================================ extensible active items registry
+const ITEMS = {
+  potion: { id: 'potion', name: 'Health Potion', emoji: '🧪', slot: 'potion', max: 3, col: '#5eff8c', glow: 'glowGreen', desc: 'Heal +45 HP' },
+  bomb: { id: 'bomb', name: 'Magma Bomb', emoji: '💣', slot: 'tactical', max: 2, col: '#ff9632', glow: 'glowOrange', desc: 'AoE blast + clear fireballs' },
+  frost_nova: { id: 'frost_nova', name: 'Frost Nova', emoji: '❄️', slot: 'tactical', max: 2, col: '#7ae8ff', glow: 'glowCyan', desc: 'Freeze dragon & cancel dives' },
+  fury_elixir: { id: 'fury_elixir', name: 'Fury Elixir', emoji: '⚡', slot: 'tactical', max: 2, col: '#ffe34d', glow: 'glowGold', desc: '5s +55% fire rate & +40% dmg' },
+};
+const TACTICAL_IDS = ['bomb', 'frost_nova', 'fury_elixir'];
 
 // ============================================================ stats
 const DEFAULT_STATS = () => ({
@@ -124,6 +163,10 @@ function sfx(name) {
     case 'chest': tone(520, 0.1, 'triangle', 0.07); tone(780, 0.12, 'triangle', 0.07, null, 0.08); tone(1040, 0.22, 'triangle', 0.075, null, 0.16); break;
     case 'hurt': tone(150, 0.25, 'sawtooth', 0.09, 58); noise(0.12, 0.06); break;
     case 'pick': tone(660, 0.08, 'square', 0.05); tone(990, 0.14, 'square', 0.05, null, 0.07); break;
+    case 'potion': tone(520, 0.09, 'sine', 0.07, 760); tone(780, 0.15, 'sine', 0.07, 1180, 0.08); break;
+    case 'frost': noise(0.2, 0.06); tone(1400, 0.28, 'sine', 0.06, 480); break;
+    case 'fury': tone(440, 0.1, 'sawtooth', 0.06, 880); tone(660, 0.18, 'sawtooth', 0.06, 1320, 0.08); break;
+    case 'pickup': tone(740, 0.07, 'triangle', 0.06, 1100); break;
     case 'win': [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.26, 'triangle', 0.08, null, i * 0.14)); break;
     case 'lose': [400, 320, 240, 160].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.07, null, i * 0.18)); break;
     case 'dodge': tone(900, 0.08, 'sine', 0.05, 1500); break;
@@ -141,9 +184,9 @@ function sfx(name) {
 }
 
 // ============================================================ map generation
-function genMap(seed) {
+function genMap(seed, colsBonus, rowsBonus) {
   const rng = mulberry32(seed);
-  const cols = 10 + ((rng() * 3) | 0), rows = 7 + ((rng() * 2) | 0);
+  const cols = 10 + ((rng() * 3) | 0) + (colsBonus || 0), rows = 7 + ((rng() * 2) | 0) + (rowsBonus || 0);
   const N = cols * rows;
   const hE = new Uint8Array(N), vE = new Uint8Array(N);
   const link = (a, b) => {
@@ -375,14 +418,18 @@ function renderMap(M) {
 const cv = $('game'), ctx = cv.getContext('2d', { alpha: false });
 let cw = 800, ch = 600, dpr = 1, zoom = 1;
 const G = {
-  state: 'title', difficulty: 'normal', time: 0, M: null, R: null, player: null, stats: null, dragon: null,
-  chests: [], bullets: [], fireballs: [], hazards: [], parts: [], texts: [], arcs: [], rings: [], embers: [],
+  state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
+  time: 0, M: null, R: null, player: null, stats: null, dragon: null,
+  chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], parts: [], texts: [], arcs: [], rings: [], embers: [],
   opened: 0, pending: 0, picks: {}, deck: [], offers: null, shake: 0, flash: 0,
-  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
+  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0,
+  kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
   debug: {},
 };
+try { G.bestLevel = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); } catch (e) { /* ignore */ }
 window.__game = G;
 function diffCfg() { return DIFFICULTIES[G.difficulty] || DIFFICULTIES.normal; }
+function curLvl() { return G.levelCfg || levelCfg(G.level); }
 
 const input = { keys: {}, mx: 0, my: 0, mouseDown: false, mouseIn: false, joy: null, touchActive: false };
 
@@ -429,11 +476,18 @@ function buildWalk(M, startNode, banned, needLen, rng) {
   return best;
 }
 
-function newGame(isPreview) {
+function newGame(isPreview, carryOver) {
   if (!isPreview) initAudio();
+  if (!carryOver) G.level = 1;
+  const lcfg = levelCfg(G.level);
+  G.levelCfg = lcfg;
   const cfg = diffCfg();
+  const prevP = carryOver ? G.player : null;
+  const prevPicks = carryOver ? G.picks : null;
+  const prevDeck = carryOver ? G.deck : null;
+
   const seed = ((Math.random() * 2147483647) | 0) ^ (Date.now() & 0xffff);
-  const M = genMap(seed), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
+  const M = genMap(seed, lcfg.colsBonus, lcfg.rowsBonus), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
   G.seed = seed; G.M = M; G.R = R;
   const pn = [];
   for (let i = 0; i < M.N; i++) if (M.adj[i].length >= 2) pn.push(i);
@@ -444,7 +498,8 @@ function newGame(isPreview) {
   for (let i = 0; i < M.N; i++) if (M.adj[i].length >= 2 && dP[i] >= Math.max(5, Math.floor(maxd * 0.7))) cands.push(i);
   if (!cands.length) for (let i = 0; i < M.N; i++) if (dP[i] >= 3) cands.push(i);
   for (let i = cands.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
-  const need = SEGMENTS * SEG_SPACING + 60;
+  const segCount = lcfg.segs;
+  const need = segCount * SEG_SPACING + 60;
   let hNode = cands[0], walk = null, bestWalk = null;
   for (const c of cands.slice(0, 12)) {
     let n1 = -1;
@@ -456,28 +511,36 @@ function newGame(isPreview) {
   walk = walk || bestWalk;
 
   const pp = { x: nodeX(M, pStart), y: nodeY(M, pStart) };
+  const stats = prevP ? prevP.stats : DEFAULT_STATS();
+  const startHp = prevP ? Math.min(stats.maxHp, Math.max(prevP.hp + stats.maxHp * 0.35, stats.maxHp * 0.65)) : stats.maxHp;
   const P = {
-    x: pp.x, y: pp.y, hp: 100, shield: 0, stats: DEFAULT_STATS(), invul: 1, aim: 0,
+    x: pp.x, y: pp.y, hp: startHp, shield: prevP ? stats.shieldMax : 0, stats, invul: 1.2, aim: 0,
     fireCd: 0.4, walk: 0, moving: false, face: 1, lastHit: -99, flash: 0, orbA: 0, hurtT: 0,
     dead: false, muzzle: 0, lastDirX: 1, lastDirY: 0,
     dashCd: 0, dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [],
-    adrenalineT: 0, stepDustT: 0,
+    adrenalineT: 0, furyT: 0, stepDustT: 0,
+    potions: prevP ? Math.min(ITEMS.potion.max, prevP.potions + 1) : 1,
+    itemId: prevP ? prevP.itemId : null,
+    itemCount: prevP ? prevP.itemCount : 0,
   };
   G.player = P; G.stats = P.stats;
-  G.time = 0; G.chests = []; G.bullets = []; G.fireballs = []; G.hazards = [];
+  G.time = 0; G.chests = []; G.pickups = []; G.bullets = []; G.fireballs = []; G.hazards = [];
   G.parts = []; G.texts = []; G.arcs = []; G.rings = [];
-  G.opened = 0; G.pending = 0; G.picks = {}; G.deck = []; G.offers = null; G.shake = 0; G.flash = 0;
-  G.kills = 0; G.dmgDealt = 0; G.grace = 4.5; G.chestTimer = 11; G.won = false;
+  G.opened = carryOver ? G.opened : 0; G.pending = 0;
+  G.picks = prevPicks || {}; G.deck = prevDeck || []; G.offers = null; G.shake = 0; G.flash = 0;
+  G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5;
+  G.chestTimer = 11; G.pickupTimer = 9; G.segDropCounter = 0; G.won = false;
 
   const D = {
-    segs: [], leader: 0, trail: [], sHead: 0, spacing: SEG_SPACING, x: 0, y: 0, z: 0, dir: { x: 1, y: 0 },
+    segs: [], segCount, paletteIdx: lcfg.paletteIdx, theme: lcfg.theme,
+    leader: 0, trail: [], sHead: 0, spacing: SEG_SPACING, x: 0, y: 0, z: 0, dir: { x: 1, y: 0 },
     at: hNode, from: walk.length > 1 ? walk[1] : -1, to: -1, slowT: 0, slowAmt: 0, stunT: 0, kb: 0,
-    aliveCount: SEGMENTS, totalMax: 0, ang: 0, enrage: 0, speedNow: DRAGON_BASE_SPEED, roarT: 0,
-    chargeT: 0, fireballCd: 7.5,
+    aliveCount: segCount, totalMax: 0, ang: 0, enrage: 0, speedNow: DRAGON_BASE_SPEED, roarT: 0,
+    chargeT: 0, fireballCd: Math.max(3.0, cfg.fireballCd * lcfg.fireballCdMult),
     flight: {
       mode: 'ground', t: 0, dur: 0, cd: 3.0, unlocked: false, frenzyAnnounced: false,
       wingOpen: 0, flapPhase: 0, tx: 0, ty: 0, targetNode: -1, startX: 0, startY: 0, startZ: 0,
-      soarAng: 0, scorchT: 0, count: 0, lastTrailS: 0,
+      soarAng: 0, scorchT: 0, count: 0, lastTrailS: 0, divesLeft: 0,
     },
   };
   const pts = walk.slice().reverse().map((id) => ({ x: nodeX(M, id), y: nodeY(M, id), z: 0, s: 0 }));
@@ -488,13 +551,14 @@ function newGame(isPreview) {
   D.x = last.x; D.y = last.y; D.z = 0;
   const dl = hyp(last.x - prev.x, last.y - prev.y) || 1;
   D.dir = { x: Math.round((last.x - prev.x) / dl), y: Math.round((last.y - prev.y) / dl) };
-  for (let i = 0; i < SEGMENTS; i++) {
+  const totalHpMult = cfg.hpMult * lcfg.hpMult;
+  for (let i = 0; i < segCount; i++) {
     const head = i === 0;
-    const hp = Math.round((head ? HEAD_HP : BODY_HP) * cfg.hpMult);
+    const hp = Math.round((head ? HEAD_HP : BODY_HP) * totalHpMult);
     D.segs.push({
       i, x: D.x, y: D.y, z: 0, vx: 0, vy: 0, hp, max: hp,
       r: head ? HEAD_R : SEG_R,
-      dr: head ? HEAD_R + 4 : (i > SEGMENTS - 10 ? lerp(SEG_R + 1, SEG_R * 0.56, (i - (SEGMENTS - 10)) / 9) : SEG_R + 1.5),
+      dr: head ? HEAD_R + 4 : (i > segCount - 10 ? lerp(SEG_R + 1, SEG_R * 0.56, (i - (segCount - 10)) / 9) : SEG_R + 1.5),
       flash: 0, burnT: 0, burnDps: 0, burnAcc: 0, orbCd: 0, alive: true,
       col: head ? 0 : (Math.floor((i - 1) / 4) % 2 === 0 ? 1 : 0),
       ang: 0,
@@ -505,10 +569,12 @@ function newGame(isPreview) {
   updateSegPositions(D, 0.016, true);
   G.chestSpots = chestSpots(M);
   placeInitialChests(rng);
+  placeInitialPickups(rng);
   G.cam.x = P.x + SKX * P.y; G.cam.y = SKY * P.y - 10;
-  G.picks = {};
   renderUpgradeChips();
-  banner('Dragon awakens soon... crack open chests!', 2.8);
+  const tf = $('tick-flight');
+  if (tf) tf.style.left = Math.round(lcfg.flightUnlock * 100) + '%';
+  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}!` : 'Dragon awakens soon... crack open chests!', 2.8);
 }
 
 // ------------------------------------------------------------ chests
@@ -574,6 +640,149 @@ function openChest(ch) {
   addText(ch.x, ch.y, '🧰 OPENED!', '#ffe46b', 18);
   G.rings.push({ x: ch.x, y: ch.y, r: 8, max: 82, life: 0.45, maxLife: 0.45, col: '255,224,100' });
   shake(4.5); sfx('chest');
+  if (G.opened % 3 === 0) spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
+}
+
+// ------------------------------------------------------------ pickups & active items
+function spawnPickup(x, y, id) {
+  if (!ITEMS[id] || G.pickups.length >= 10) return null;
+  let px = x, py = y;
+  if (!walkable(G.M, px, py)) { const nn = nearestNode(G.M, px, py); px = nodeX(G.M, nn); py = nodeY(G.M, nn); }
+  const pk = { x: px, y: py, id, born: G.time, phase: Math.random() * TAU };
+  G.pickups.push(pk);
+  burst(px, py, 14, 10, [ITEMS[id].col, '#fff6c8'], 95, 0.55, 2.5, -20, true);
+  return pk;
+}
+function placeInitialPickups(rng) {
+  const spots = G.chestSpots.slice();
+  for (let i = spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
+  const plan = ['potion', 'potion', TACTICAL_IDS[(rng() * TACTICAL_IDS.length) | 0]];
+  let idx = 0;
+  for (const s of spots) {
+    if (idx >= plan.length) break;
+    if (spotFree(s.x, s.y, 170, 55)) { spawnPickup(s.x, s.y, plan[idx++]); }
+  }
+}
+function spawnMapPickup() {
+  const spots = G.chestSpots; if (!spots.length || G.pickups.length >= 6) return false;
+  for (let t = 0; t < 24; t++) {
+    const s = spots[(Math.random() * spots.length) | 0];
+    if (spotFree(s.x, s.y, 200, 60)) {
+      const id = Math.random() < 0.62 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0];
+      spawnPickup(s.x, s.y, id);
+      return true;
+    }
+  }
+  return false;
+}
+function giveItem(id) {
+  const P = G.player, it = ITEMS[id];
+  if (!P || !it) return false;
+  if (it.slot === 'potion') {
+    if (P.potions >= it.max) {
+      // if already holding max potions and hurt, auto-sip a quick mini-heal so pickup never feels wasted!
+      if (P.hp < G.stats.maxHp - 5) {
+        healPlayer(25); addText(P.x, P.y - 34, '+25 HP 🧪', '#6bff95', 15); sfx('potion'); return true;
+      }
+      return false;
+    }
+    P.potions++;
+    addText(P.x, P.y - 36, `+1 ${it.emoji} POTION`, '#7cff9f', 15);
+    sfx('pickup'); updateHUD(true); return true;
+  }
+  if (P.itemId === id) {
+    if (P.itemCount >= it.max) return false;
+    P.itemCount++;
+  } else {
+    P.itemId = id; P.itemCount = 1;
+  }
+  addText(P.x, P.y - 36, `${it.emoji} ${it.name.toUpperCase()}`, it.col, 15);
+  sfx('pickup'); updateHUD(true); return true;
+}
+function updatePickups(dt) {
+  const P = G.player; if (!P || P.dead) return;
+  for (let i = G.pickups.length - 1; i >= 0; i--) {
+    const pk = G.pickups[i];
+    const dx = P.x - pk.x, dy = P.y - pk.y, d = hyp(dx, dy);
+    if (d < 56 && d > 1) {
+      const pull = (1 - d / 56) * 210 * dt;
+      pk.x += (dx / d) * pull; pk.y += (dy / d) * pull;
+    }
+    if (d < 26) {
+      if (giveItem(pk.id)) {
+        G.rings.push({ x: pk.x, y: pk.y, r: 4, max: 36, life: 0.28, maxLife: 0.28, col: '120,255,170' });
+        G.pickups.splice(i, 1);
+      }
+    }
+  }
+}
+function usePotion() {
+  const P = G.player, st = G.stats;
+  if (!P || P.dead || G.state !== 'playing') return false;
+  if (P.potions <= 0) { addText(P.x, P.y - 34, 'NO POTIONS', '#ffb090', 13); return false; }
+  if (P.hp >= st.maxHp - 0.5) { addText(P.x, P.y - 34, 'FULL HP', '#9fffe0', 13); return false; }
+  P.potions--;
+  const healAmt = Math.round(45 + st.maxHp * 0.15);
+  healPlayer(healAmt);
+  P.invul = Math.max(P.invul, 0.35);
+  sfx('potion');
+  addText(P.x, P.y - 40, `+${healAmt} HP 🧪`, '#6bff95', 18);
+  G.rings.push({ x: P.x, y: P.y, r: 6, max: 66, life: 0.36, maxLife: 0.36, col: '100,255,150' });
+  burst(P.x, P.y, 14, 20, ['#5eff8c', '#c8ffda', '#ffffff'], 160, 0.55, 3, -30, true);
+  updateHUD(true);
+  return true;
+}
+function useActiveItem() {
+  const P = G.player, D = G.dragon, lcfg = curLvl();
+  if (!P || P.dead || G.state !== 'playing') return false;
+  if (!P.itemId || P.itemCount <= 0) { addText(P.x, P.y - 34, 'NO ITEM', '#ffb090', 13); return false; }
+  const id = P.itemId;
+  P.itemCount--;
+  if (P.itemCount <= 0) P.itemId = null;
+
+  if (id === 'bomb') {
+    const rad = 185, dmg = (115 + lcfg.level * 35) * G.stats.dragonDamageMult;
+    sfx('slam'); shake(10);
+    G.rings.push({ x: P.x, y: P.y, r: 10, max: rad, life: 0.42, maxLife: 0.42, col: '255,140,40' });
+    burst(P.x, P.y, 16, 40, ['#ff9a20', '#ffe066', '#ff3a10', '#ffffff'], 270, 0.75, 3.8, 220, true);
+    addText(P.x, P.y - 44, '💣 MAGMA BOMB!', '#ffb84d', 19);
+    for (const s of D.segs) {
+      if (s.alive && hyp(s.x - P.x, s.y - P.y) <= rad + s.r) damageSeg(s, dmg, { col: '#ffae50' });
+    }
+    for (const c of G.chests.slice()) {
+      if (hyp(c.x - P.x, c.y - P.y) <= rad + c.r) damageChest(c, dmg * 0.6);
+    }
+    // vaporize nearby enemy fireballs
+    for (let i = G.fireballs.length - 1; i >= 0; i--) {
+      if (hyp(G.fireballs[i].x - P.x, G.fireballs[i].y - P.y) <= rad + 40) G.fireballs.splice(i, 1);
+    }
+  } else if (id === 'frost_nova') {
+    const rad = 260;
+    sfx('frost'); shake(6);
+    G.rings.push({ x: P.x, y: P.y, r: 10, max: rad, life: 0.48, maxLife: 0.48, col: '125,235,255' });
+    burst(P.x, P.y, 14, 34, ['#9cf2ff', '#ffffff', '#3bbcff'], 240, 0.65, 3.4, 80, true);
+    addText(P.x, P.y - 44, '❄️ FROST NOVA!', '#8cf0ff', 19);
+    D.slowT = Math.max(D.slowT, 4.5); D.slowAmt = Math.max(D.slowAmt, 0.65);
+    // extinguish fire hazards in range
+    for (let i = G.hazards.length - 1; i >= 0; i--) {
+      if (hyp(G.hazards[i].x - P.x, G.hazards[i].y - P.y) <= rad) G.hazards.splice(i, 1);
+    }
+    // interrupt dive telegraph into crash stagger!
+    if (D.flight.mode === 'telegraph' || D.flight.mode === 'dive') {
+      landDragonAt(D, nearestNode(G.M, D.x, D.y), true);
+      D.flight.dur = 1.65;
+    } else {
+      D.stunT = Math.max(D.stunT, 1.35);
+    }
+  } else if (id === 'fury_elixir') {
+    P.furyT = 5.5;
+    sfx('fury'); shake(4);
+    G.rings.push({ x: P.x, y: P.y, r: 8, max: 75, life: 0.38, maxLife: 0.38, col: '255,225,80' });
+    burst(P.x, P.y, 14, 24, ['#ffe34d', '#fff6b8', '#ff9d1c'], 180, 0.55, 3.2, -30, true);
+    addText(P.x, P.y - 44, '⚡ FURY OVERDRIVE!', '#ffe866', 19);
+  }
+  updateHUD(true);
+  return true;
 }
 
 // ------------------------------------------------------------ dragon motion & flight
@@ -702,30 +911,30 @@ function retractDragon(D, px) {
 
 // ---- flight state transitions
 function startDragonFlight(D) {
-  const F = D.flight;
+  const F = D.flight, lcfg = curLvl();
   if (F.mode !== 'ground' || D.aliveCount <= 1) return false;
-  F.mode = 'takeoff'; F.t = 0; F.dur = 1.05; F.count++;
+  F.mode = 'takeoff'; F.t = 0; F.dur = 1.0; F.count++;
   F.soarAng = Math.atan2(D.dir.y, D.dir.x);
   F.lastTrailS = D.sHead;
+  const frenzy = dragonHpFrac(D) <= 0.35;
+  F.divesLeft = (frenzy && (lcfg.doubleDive || G.difficulty === 'hard')) ? 1 : 0;
   D.roarT = 1.0; D.chargeT = 0; D.kb = 0;
   D.trail.push({ x: D.x, y: D.y, z: 0, s: D.sHead });
-  banner(F.count === 1 ? '🪽 THE DRAGON TAKES FLIGHT!' : '🪽 DRAGON AIRBORNE!', 2.0);
+  banner(F.count === 1 ? '🪽 THE DRAGON TAKES FLIGHT!' : (F.divesLeft > 0 ? '🪽 DOUBLE DIVE INCOMING!' : '🪽 DRAGON AIRBORNE!'), 2.0);
   sfx('roar'); shake(6);
   burst(D.x, D.y, 16, 26, ['#ff8c20', '#ffe066', '#ff3a1a'], 200, 0.75, 3.4, -40, true);
   return true;
 }
 
 function landDragonAt(D, nodeId, shotDown) {
-  const M = G.M, F = D.flight, cfg = diffCfg();
+  const M = G.M, F = D.flight, cfg = diffCfg(), lcfg = curLvl();
   const lx = nodeX(M, nodeId), ly = nodeY(M, nodeId);
   const step = hyp(lx - D.x, ly - D.y);
   D.x = lx; D.y = ly; D.z = 0; D.sHead += Math.max(0.5, step);
   D.trail.push({ x: lx, y: ly, z: 0, s: D.sHead });
   D.at = nodeId; D.to = -1; D.from = -1;
   D.dir = { x: 1, y: 0 };
-  F.mode = 'recover'; F.t = 0; F.dur = shotDown ? 1.55 : cfg.recoverDur;
-  const hpFrac = dragonHpFrac(D);
-  F.cd = hpFrac <= 0.35 ? cfg.flightCdP3 : cfg.flightCdP2;
+
   shake(shotDown ? 11 : 10); sfx('slam');
   G.rings.push({ x: lx, y: ly, r: 10, max: 88, life: 0.45, maxLife: 0.45, col: '255,115,35' });
   G.rings.push({ x: lx, y: ly, r: 6, max: 56, life: 0.32, maxLife: 0.32, col: '255,230,120' });
@@ -738,14 +947,28 @@ function landDragonAt(D, nodeId, shotDown) {
       if (P.dashInvul > 0) {
         triggerCloseCall();
       } else {
-        hurtPlayer(cfg.diveDmg, D.segs[D.leader]);
+        hurtPlayer(Math.round(cfg.diveDmg * lcfg.dmgMult), D.segs[D.leader]);
       }
     } else if (dist <= 125 && P.dashInvul > 0) {
       triggerCloseCall();
     }
+    // Level 3+ / Hard Frenzy double-dive!
+    if (F.divesLeft > 0 && D.aliveCount > 3) {
+      F.divesLeft--;
+      F.mode = 'takeoff'; F.t = 0; F.dur = 0.65;
+      F.soarAng = Math.atan2(P.y - D.y, P.x - D.x);
+      banner('⚠ SECOND DIVE!', 1.1);
+      sfx('roar');
+      return;
+    }
   } else {
+    F.divesLeft = 0;
     banner('💥 SHOT OUT OF THE SKY!', 1.8);
   }
+
+  F.mode = 'recover'; F.t = 0; F.dur = shotDown ? 1.55 : cfg.recoverDur;
+  const hpFrac = dragonHpFrac(D);
+  F.cd = (hpFrac <= 0.35 ? cfg.flightCdP3 : cfg.flightCdP2) * lcfg.flightCdMult;
 }
 
 function triggerCloseCall() {
@@ -769,7 +992,7 @@ function pushFlightTrail(D, minGap) {
 }
 
 function updateDragonFlight(D, dt, sp) {
-  const F = D.flight, P = G.player, M = G.M, cfg = diffCfg();
+  const F = D.flight, P = G.player, M = G.M, cfg = diffCfg(), lcfg = curLvl();
   F.t += dt;
   F.flapPhase += dt * (F.mode === 'dive' ? 3 : 8.5);
   if (F.mode === 'soar' || F.mode === 'takeoff') {
@@ -787,15 +1010,14 @@ function updateDragonFlight(D, dt, sp) {
     pushFlightTrail(D, 14);
     if (Math.random() < dt * 22) burst(D.x, D.y, D.z, 1, ['#ff9a2a', '#ffe066'], 70, 0.4, 2.5, -50, true);
     if (F.t >= F.dur) {
-      F.mode = 'soar'; F.t = 0; F.dur = G.difficulty === 'hard' ? 2.1 : 2.55;
-      F.scorchT = 0.55;
+      F.mode = 'soar'; F.t = 0; F.dur = F.dur < 0.8 ? 1.15 : (G.difficulty === 'hard' ? 2.0 : 2.45);
+      F.scorchT = 0.5;
     }
     return;
   }
 
   if (F.mode === 'soar') {
     F.wingOpen = lerp(F.wingOpen, 1, Math.min(1, dt * 6));
-    // steer smoothly toward an arcing intercept near the player
     const desired = Math.atan2(P.y - D.y, P.x - D.x) + Math.sin(F.t * 2.1) * 0.45;
     let da = desired - F.soarAng; while (da > PI) da -= TAU; while (da < -PI) da += TAU;
     F.soarAng += clamp(da, -2.5 * dt, 2.5 * dt);
@@ -808,23 +1030,22 @@ function updateDragonFlight(D, dt, sp) {
     pushFlightTrail(D, 14);
     D.dir = { x: Math.cos(F.soarAng), y: Math.sin(F.soarAng) };
 
-    // drop scorch hazards over paths during Phase 3 (<35% HP) or Hard mode
-    const frenzy = dragonHpFrac(D) <= 0.35 || G.difficulty === 'hard';
-    if (frenzy) {
+    const dropScorch = dragonHpFrac(D) <= 0.35 || lcfg.scorchAlways || G.difficulty === 'hard';
+    if (dropScorch) {
       F.scorchT -= dt;
       if (F.scorchT <= 0 && walkable(M, D.x, D.y)) {
-        F.scorchT = 0.68;
-        G.hazards.push({ x: D.x, y: D.y, r: 34, warn: 0.72, life: 3.4, maxLife: 3.4 });
+        F.scorchT = 0.62;
+        G.hazards.push({ x: D.x, y: D.y, r: 34, warn: 0.7, life: 3.6, maxLife: 3.6 });
         burst(D.x, D.y, D.z - 10, 6, ['#ff8020', '#ffe066'], 70, 0.5, 2.8, 220, true);
       }
     }
 
     const distToP = hyp(P.x - D.x, P.y - D.y);
-    if (F.t >= F.dur || (F.t > 1.25 && distToP < 155)) {
+    if (F.t >= F.dur || (F.t > 1.15 && distToP < 155)) {
       const targetNode = nearestNode(M, P.x, P.y);
       F.targetNode = targetNode;
       F.tx = nodeX(M, targetNode); F.ty = nodeY(M, targetNode);
-      F.mode = 'telegraph'; F.t = 0; F.dur = cfg.telegraphDur;
+      F.mode = 'telegraph'; F.t = 0; F.dur = Math.max(0.82, cfg.telegraphDur - (lcfg.level - 1) * 0.05);
       sfx('warn');
       banner('⚠ DIVE INCOMING — DASH!', 1.1);
     }
@@ -833,7 +1054,6 @@ function updateDragonFlight(D, dt, sp) {
 
   if (F.mode === 'telegraph') {
     F.wingOpen = lerp(F.wingOpen, 1.1, Math.min(1, dt * 6));
-    // circle tightly above the locked dive spot while climbing slightly
     const p = clamp(F.t / F.dur, 0, 1);
     const orbitR = lerp(55, 10, p);
     const oa = F.soarAng + F.t * 3.8;
@@ -877,11 +1097,10 @@ function promoteHead(D) {
   let j = -1;
   for (let i = D.leader + 1; i < D.segs.length; i++) if (D.segs[i].alive) { j = i; break; }
   if (j < 0) return;
-  // If shot down mid-flight, crash-land onto nearest node cleanly!
   if (D.flight && D.flight.mode !== 'ground' && D.flight.mode !== 'recover') {
     const sg = D.segs[j];
     D.leader = j;
-    if (D.enrage <= 3) { sg.max = Math.max(sg.max, 120); sg.hp = Math.max(sg.hp, 120); }
+    if (D.enrage <= 3) { const b = Math.round(120 * curLvl().hpMult); sg.max = Math.max(sg.max, b); sg.hp = Math.max(sg.hp, b); }
     sg.r = HEAD_R; sg.dr = HEAD_R + 4;
     D.enrage++; D.roarT = 1.2;
     const nn = nearestNode(G.M, sg.x, sg.y);
@@ -894,7 +1113,7 @@ function promoteHead(D) {
   while (t.length >= 2 && t[t.length - 2].s >= ns) t.pop();
   D.leader = j;
   const sg = D.segs[j];
-  if (D.enrage <= 3) { sg.max = Math.max(sg.max, 120); sg.hp = Math.max(sg.hp, 120); } sg.r = HEAD_R; sg.dr = HEAD_R + 4;
+  if (D.enrage <= 3) { const b = Math.round(120 * curLvl().hpMult); sg.max = Math.max(sg.max, b); sg.hp = Math.max(sg.hp, b); } sg.r = HEAD_R; sg.dr = HEAD_R + 4;
   D.enrage++; D.roarT = 1.2; D.stunT = 0.85;
   D.sHead = ns;
   const tip = t[t.length - 1], a = t.length >= 2 ? t[t.length - 2] : null;
@@ -905,27 +1124,29 @@ function promoteHead(D) {
 }
 
 function dragonSpeed(D) {
-  const cfg = diffCfg();
+  const cfg = diffCfg(), lcfg = curLvl();
   const hpFrac = dragonHpFrac(D);
-  const frenzyMult = hpFrac <= 0.35 ? 1.14 : (hpFrac <= 0.72 ? 1.06 : 1.0);
-  let v = DRAGON_BASE_SPEED * cfg.speedMult * frenzyMult * (1 + Math.min(0.55, G.time * 0.0024)) * (1 + 0.045 * D.enrage);
-  v = Math.min(DRAGON_MAX_SPEED * cfg.speedMult, v);
+  const frenzyMult = hpFrac <= 0.35 ? 1.15 : (hpFrac <= lcfg.flightUnlock ? 1.07 : 1.0);
+  let v = DRAGON_BASE_SPEED * cfg.speedMult * lcfg.speedMult * frenzyMult * (1 + Math.min(0.55, G.time * 0.0026)) * (1 + 0.045 * D.enrage);
+  v = Math.min(DRAGON_MAX_SPEED * cfg.speedMult * lcfg.speedMult, v);
   if (D.slowT > 0) v *= 1 - D.slowAmt;
   return v;
 }
 
 function spawnDragonFireball(D) {
-  const P = G.player, cfg = diffCfg(), h = D.segs[D.leader];
+  const P = G.player, cfg = diffCfg(), lcfg = curLvl(), h = D.segs[D.leader];
   if (!h || !h.alive) return;
   const baseA = Math.atan2(P.y - h.y, P.x - h.x);
-  const count = dragonHpFrac(D) <= 0.35 ? 3 : 1;
-  const step = 0.24;
+  const count = dragonHpFrac(D) <= 0.35 ? lcfg.frenzyFireballs : lcfg.fireballCount;
+  const spd = cfg.fireballSpd * Math.min(1.3, 1 + (lcfg.level - 1) * 0.07);
+  const dmg = Math.round(cfg.fireballDmg * lcfg.dmgMult);
+  const step = 0.22;
   for (let k = 0; k < count; k++) {
     const a = baseA + (k - (count - 1) / 2) * step;
     G.fireballs.push({
       x: h.x + Math.cos(a) * 26, y: h.y + Math.sin(a) * 26,
-      vx: Math.cos(a) * cfg.fireballSpd, vy: Math.sin(a) * cfg.fireballSpd,
-      r: 10, life: 2.8, dmg: cfg.fireballDmg, trail: [],
+      vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+      r: 10, life: 2.9, dmg, trail: [],
     });
   }
   sfx('fireball'); shake(3);
@@ -933,13 +1154,13 @@ function spawnDragonFireball(D) {
 }
 
 function updateDragon(dt) {
-  const D = G.dragon, F = D.flight, cfg = diffCfg(), P = G.player;
+  const D = G.dragon, F = D.flight, cfg = diffCfg(), lcfg = curLvl(), P = G.player;
   D.slowT = Math.max(0, D.slowT - dt); D.stunT = Math.max(0, D.stunT - dt); D.roarT = Math.max(0, D.roarT - dt);
   const sp = dragonSpeed(D); D.speedNow = sp;
 
   const hpFrac = dragonHpFrac(D);
   if (G.grace <= 0) {
-    if (!F.unlocked && hpFrac <= 0.72) {
+    if (!F.unlocked && hpFrac <= lcfg.flightUnlock) {
       F.unlocked = true; F.cd = 0;
     }
     if (!F.frenzyAnnounced && hpFrac <= 0.35 && D.aliveCount > 2) {
@@ -974,15 +1195,16 @@ function updateDragon(dt) {
           if (Math.random() < dt * 20) burst(D.x, D.y, 18, 1, ['#ffe066', '#ff6010'], 60, 0.25, 2.5, -20, true);
           if (D.chargeT <= 0) {
             spawnDragonFireball(D);
-            D.fireballCd = hpFrac <= 0.35 ? cfg.fireballCd * 0.72 : cfg.fireballCd;
+            const baseCd = cfg.fireballCd * lcfg.fireballCdMult;
+            D.fireballCd = hpFrac <= 0.35 ? baseCd * 0.72 : baseCd;
           }
         } else if (D.fireballCd <= 0) {
           const dp = hyp(P.x - D.x, P.y - D.y);
-          if (dp > 105 && dp < 380) {
-            D.chargeT = 0.55; D.roarT = 0.55;
-            tone(220, 0.4, 'sawtooth', 0.04, 420);
+          if (dp > 95 && dp < 420) {
+            D.chargeT = 0.5; D.roarT = 0.5;
+            tone(220, 0.35, 'sawtooth', 0.04, 420);
           } else {
-            D.fireballCd = 1.2;
+            D.fireballCd = 0.9;
           }
         }
       }
@@ -992,17 +1214,15 @@ function updateDragon(dt) {
   D.kb = Math.min(D.kb, 60);
   updateSegPositions(D, dt);
 
-  if (D.trail.length > 520) {
-    const keep = D.sHead - (SEGMENTS + 3) * D.spacing - 650; let n = 0;
+  if (D.trail.length > 560) {
+    const keep = D.sHead - ((D.segCount || SEGMENTS) + 3) * D.spacing - 650; let n = 0;
     while (n < D.trail.length - 2 && D.trail[n + 1].s < keep) n++;
     if (n > 0) D.trail.splice(0, n);
   }
-  // head facing
   const hd = Math.atan2(SKY * D.dir.y, D.dir.x + SKX * D.dir.y);
   let da = hd - D.ang; while (da > PI) da -= TAU; while (da < -PI) da += TAU;
   D.ang += da * Math.min(1, dt * 10);
 
-  // burning & damaged smoke
   for (const sg of D.segs) {
     if (!sg.alive) continue;
     sg.flash = Math.max(0, sg.flash - dt);
@@ -1026,7 +1246,7 @@ function updateDragon(dt) {
 }
 
 function updateFireballsAndHazards(dt) {
-  const P = G.player;
+  const P = G.player, cfg = diffCfg(), lcfg = curLvl();
   for (let i = G.fireballs.length - 1; i >= 0; i--) {
     const f = G.fireballs[i];
     f.life -= dt;
@@ -1045,6 +1265,7 @@ function updateFireballsAndHazards(dt) {
     }
     if (f.life <= 0 || f.x < -80 || f.y < -80 || f.x > G.M.W + 80 || f.y > G.M.H + 80) G.fireballs.splice(i, 1);
   }
+  const hazDmg = Math.round(cfg.hazardDmg * lcfg.dmgMult);
   for (let i = G.hazards.length - 1; i >= 0; i--) {
     const h = G.hazards[i];
     if (h.warn > 0) {
@@ -1058,7 +1279,7 @@ function updateFireballsAndHazards(dt) {
     h.life -= dt;
     if (Math.random() < dt * 10) G.parts.push({ x: h.x + rnd(-h.r * 0.6, h.r * 0.6), y: h.y + rnd(-h.r * 0.6, h.r * 0.6), z: 4, vx: rnd(-8, 8), vy: rnd(-6, 6), vz: rnd(38, 80), life: 0.38, max: 0.38, col: Math.random() < 0.5 ? '#ffaa20' : '#ff4210', size: 2.6, grav: -40, glow: true });
     if (!P.dead && P.dashInvul <= 0 && hyp(h.x - P.x, h.y - P.y) < h.r + PR - 4) {
-      hurtPlayer(10, h);
+      hurtPlayer(hazDmg, h);
     }
     if (h.life <= 0) G.hazards.splice(i, 1);
   }
@@ -1079,11 +1300,17 @@ function damageSeg(sg, amt, o) {
 function killSeg(sg) {
   if (!sg.alive) return;
   sg.alive = false; sg.hp = 0;
-  const D = G.dragon; D.aliveCount--; G.kills++;
+  const D = G.dragon; D.aliveCount--; G.kills++; G.segDropCounter++;
   const cols = sg.col ? ['#ffc21a', '#ffe066', '#d98a00', '#e0301e'] : ['#e0301e', '#ff6a3a', '#a01a10', '#ffc21a'];
   burst(sg.x, sg.y, (sg.z || 0) + 14, sg.i === D.leader ? 40 : 18, cols, 210, 0.85, 3.6, 360, true);
   shake(sg.i === D.leader ? 8.5 : 2.5); sfx('kill');
   G.rings.push({ x: sg.x, y: sg.y, r: 4, max: sg.i === D.leader ? 60 : 36, life: 0.28, maxLife: 0.28, col: '255,170,60' });
+  // every 5th destroyed segment drops a glowing Potion or Tactical Item on the path!
+  if (D.aliveCount > 0 && G.segDropCounter >= 5) {
+    G.segDropCounter = 0;
+    const dropId = Math.random() < 0.62 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0];
+    spawnPickup(sg.x, sg.y, dropId);
+  }
   if (D.aliveCount <= 0) { winGame(); return; }
   if (sg.i === D.leader) promoteHead(D);
 }
@@ -1100,7 +1327,7 @@ function hurtPlayer(amt, src) {
   if (P.dead || P.invul > 0 || P.dashInvul > 0 || G.state !== 'playing' || G.debug.god) return;
   if (Math.random() < st.dodge) { addText(P.x, P.y - 30, 'DODGE', '#9fffe0', 14); sfx('dodge'); P.invul = 0.35; return; }
   amt *= 1 - st.armor;
-  P.lastHit = G.time; P.invul = 0.9; P.hurtT = 0.35;
+  P.lastHit = G.time; P.invul = 0.68; P.hurtT = 0.32;
   if (P.shield > 0) { const ab = Math.min(P.shield, amt); P.shield -= ab; amt -= ab; addText(P.x, P.y - 32, '-' + Math.round(ab), '#7fd0ff', 13); }
   if (amt > 0) { P.hp -= amt; addText(P.x, P.y - 32, '-' + Math.max(1, Math.round(amt)), '#ff5a4a', 16); }
   G.flash = 1; shake(6.5); sfx('hurt');
@@ -1117,6 +1344,7 @@ function hurtPlayer(amt, src) {
       burst(P.x, P.y, 16, 44, ['#fff2a8', '#ffe066', '#ffffff'], 270, 0.9, 3.6, 260, true);
     } else { P.hp = 0; P.dead = true; loseGame(); }
   }
+  updateHUD(true);
 }
 
 // ------------------------------------------------------------ bullets & shooting
@@ -1151,9 +1379,10 @@ function pickAutoTarget() {
 function spawnBullet(a) {
   const P = G.player, st = G.stats;
   const crit = Math.random() < st.critChance;
+  const furyMult = P.furyT > 0 ? 1.4 : 1;
   G.bullets.push({
     x: P.x + Math.cos(a) * 12, y: P.y + Math.sin(a) * 12, z: 15, a, spd: st.bulletSpeed,
-    dmg: st.damage * (crit ? st.critMult : 1), crit, r: 4 * st.bulletSize, left: st.range + 24,
+    dmg: st.damage * furyMult * (crit ? st.critMult : 1), crit, r: 4 * st.bulletSize, left: st.range + 24,
     pierce: st.pierce, bounce: st.bounces, hit: [], trail: [],
   });
 }
@@ -1367,10 +1596,11 @@ function movePlayer(dt) {
   }
 }
 function updatePlayer(dt) {
-  const P = G.player, st = G.stats, cfg = diffCfg();
+  const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl();
   P.invul = Math.max(0, P.invul - dt); P.hurtT = Math.max(0, P.hurtT - dt); P.muzzle = Math.max(0, P.muzzle - dt);
   P.dashT = Math.max(0, P.dashT - dt); P.dashInvul = Math.max(0, P.dashInvul - dt);
   P.dashCd = Math.max(0, P.dashCd - dt); P.adrenalineT = Math.max(0, P.adrenalineT - dt);
+  P.furyT = Math.max(0, P.furyT - dt);
   for (let i = P.afterimages.length - 1; i >= 0; i--) {
     P.afterimages[i].life -= dt; if (P.afterimages[i].life <= 0) P.afterimages.splice(i, 1);
   }
@@ -1401,7 +1631,7 @@ function updatePlayer(dt) {
   if (ang === null) ang = P.moving ? Math.atan2(P.lastDirY, P.lastDirX) : P.aim;
   let da = ang - P.aim; while (da > PI) da -= TAU; while (da < -PI) da += TAU;
   P.aim += da * Math.min(1, dt * 18);
-  const frMult = P.adrenalineT > 0 ? 1.3 : 1;
+  const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1);
   P.fireCd -= dt;
   if (hasTarget && P.fireCd <= 0) {
     fireVolley(ang);
@@ -1428,7 +1658,8 @@ function updatePlayer(dt) {
     for (const s of G.dragon.segs) {
       if (!s.alive || (s.z || 0) >= 26) continue;
       if (hyp(s.x - P.x, s.y - P.y) < s.r + PR + 2) {
-        hurtPlayer(s.i === G.dragon.leader ? cfg.contactHead : cfg.contactBody, s);
+        const baseDmg = s.i === G.dragon.leader ? cfg.contactHead : cfg.contactBody;
+        hurtPlayer(Math.round(baseDmg * lcfg.dmgMult), s);
         if (P.invul > 0) break;
       }
     }
@@ -1444,12 +1675,17 @@ function setPlayingClass(on) { document.body.classList.toggle('playing', on); }
 function fmtTime(t) { const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + (s < 10 ? '0' : '') + s; }
 function statsLine() {
   const df = G.difficulty === 'hard' ? '💀 Hard' : '🔥 Normal';
-  return `${df} &nbsp;·&nbsp; ⏱ ${fmtTime(G.time)} &nbsp;·&nbsp; 🐉 ${G.kills}/${SEGMENTS} scales &nbsp;·&nbsp; 🧰 ${G.opened} chests &nbsp;·&nbsp; ⬆ ${Object.values(G.picks).reduce((a, b) => a + b, 0)} relics`;
+  const sc = G.dragon ? G.dragon.segCount : SEGMENTS;
+  return `LVL ${G.level} (Best ${G.bestLevel}) · ${df} &nbsp;·&nbsp; ⏱ ${fmtTime(G.time)} &nbsp;·&nbsp; 🐉 ${G.kills}/${sc} &nbsp;·&nbsp; 🧰 ${G.opened} &nbsp;·&nbsp; ⬆ ${Object.values(G.picks).reduce((a, b) => a + b, 0)}`;
 }
 function winGame() {
   if (G.state === 'ending' || G.state === 'win') return;
+  if (G.level + 1 > G.bestLevel) {
+    G.bestLevel = G.level + 1;
+    try { localStorage.setItem('dragon_run_best_lvl', String(G.bestLevel)); } catch (e) { /* ignore */ }
+  }
   G.state = 'ending'; G.endKind = 'win'; G.endT = 1.6; sfx('win'); shake(12);
-  banner('🏆 VOLCANIC WYRM SLAIN!', 2);
+  banner(`🏆 LEVEL ${G.level} CLEARED!`, 2);
 }
 function loseGame() {
   if (G.state === 'ending' || G.state === 'over') return;
@@ -1457,12 +1693,29 @@ function loseGame() {
   burst(G.player.x, G.player.y, 14, 42, ['#54a8ff', '#ffffff', '#2f6fd6'], 260, 1, 3.6, 300, true);
 }
 function finishEnding() {
-  if (G.endKind === 'win') { G.state = 'win'; $('winstats').innerHTML = statsLine(); $('winstats').className = 'stats'; showScreen('victory'); }
-  else { G.state = 'over'; $('overstats').innerHTML = statsLine(); showScreen('gameover'); }
+  if (G.endKind === 'win') {
+    G.state = 'win';
+    const nextCfg = levelCfg(G.level + 1);
+    const wt = $('wintitle'), ws = $('winsub'), nb = $('nextbtn');
+    if (wt) wt.textContent = `🏆 LEVEL ${G.level} CLEARED!`;
+    if (ws) ws.textContent = `Keep your upgrades & items (+35% HP & +1 🧪) to face Level ${G.level + 1}: ${nextCfg.name} (${nextCfg.segs} scales)!`;
+    if (nb) nb.textContent = `▶ NEXT LEVEL (LVL ${G.level + 1})`;
+    $('winstats').innerHTML = statsLine(); $('winstats').className = 'stats'; showScreen('victory');
+  } else {
+    G.state = 'over'; $('overstats').innerHTML = statsLine(); showScreen('gameover');
+  }
   $('banner').classList.remove('on');
 }
 function startGame() {
-  newGame(); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true);
+  newGame(false, false); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true);
+}
+function nextLevel() {
+  G.level = (G.level || 1) + 1;
+  if (G.level > G.bestLevel) {
+    G.bestLevel = G.level;
+    try { localStorage.setItem('dragon_run_best_lvl', String(G.bestLevel)); } catch (e) { /* ignore */ }
+  }
+  newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true);
 }
 function drawCard() {
   const n = getUpgrades().length;
@@ -1504,7 +1757,7 @@ function pickUpgrade(i) {
   addText(G.player.x, G.player.y - 40, up.emoji + ' ' + up.name, '#ffe066', 16);
   G.offers = null; G.player.invul = Math.max(G.player.invul, 0.8);
   if (G.pending > 0) { showUpgrade(); return; }
-  G.state = 'playing'; showScreen(null);
+  G.state = 'playing'; showScreen(null); updateHUD(true);
 }
 function renderUpgradeChips() {
   const box = $('upgrades'); box.innerHTML = '';
@@ -1521,20 +1774,34 @@ function setW(el, p) { if (!el) return; const v = Math.round(clamp(p, 0, 1) * 10
 let hudTick = 0;
 function updateHUD(force) {
   if (!force && (++hudTick & 3) !== 0) return;
-  const P = G.player, st = G.stats, D = G.dragon; if (!P || !D) return;
+  const P = G.player, st = G.stats, D = G.dragon, lcfg = curLvl(); if (!P || !D) return;
   setW($('hpfill'), P.hp / st.maxHp);
   setW($('shieldfill'), st.shieldMax > 0 ? P.shield / st.shieldMax : 0);
   setTxt($('hptext'), Math.ceil(P.hp) + ' / ' + Math.round(st.maxHp) + (P.shield > 0.5 ? '  🛡' + Math.ceil(P.shield) : ''));
 
   const dashReady = P.dashCd <= 0;
   setW($('dashfill'), dashReady ? 1 : 1 - P.dashCd / DASH_CD);
-  setTxt($('dashtext'), dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`);
+  setTxt($('dashtext'), P.furyT > 0 ? `⚡ FURY ${P.furyT.toFixed(1)}s` : (dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`));
   const db = $('dashbtn');
   if (db) db.classList.toggle('cd', !dashReady);
 
+  // Potion & tactical item buttons
+  const pb = $('potionbtn'), pc = $('potioncnt');
+  if (pb) pb.classList.toggle('empty', P.potions <= 0);
+  setTxt(pc, String(P.potions));
+  const ib = $('itembtn'), ii = $('itemicon'), ic = $('itemcnt');
+  const activeIt = P.itemId && ITEMS[P.itemId] ? ITEMS[P.itemId] : null;
+  if (ib) {
+    ib.classList.toggle('empty', !activeIt || P.itemCount <= 0);
+    ib.title = activeIt ? `${activeIt.name}: ${activeIt.desc} [E]` : 'No Tactical Item [E]';
+  }
+  setTxt(ii, activeIt ? activeIt.emoji : '💣');
+  setTxt(ic, String(P.itemCount || 0));
+
+  setTxt($('dname'), `LVL ${G.level} · ${lcfg.name}`);
   let sum = 0; for (const s of D.segs) if (s.alive) sum += s.hp;
   setW($('dfill'), sum / D.totalMax);
-  setTxt($('dtext'), `${D.aliveCount}/${SEGMENTS} scales`);
+  setTxt($('dtext'), `${D.aliveCount}/${D.segCount || SEGMENTS} scales`);
   setTxt($('chestcount'), '🧰 ' + G.opened);
 
   const ph = $('dphase');
@@ -1572,6 +1839,10 @@ G.debug = {
   damagePlayer(n) { G.player.invul = 0; G.player.dashInvul = 0; hurtPlayer(n); },
   teleportToNode(id) { const p = nodePos(id); G.player.x = p.x; G.player.y = p.y; },
   give(idx) { applyUpgrade(getUpgrades()[idx]); },
+  giveItem(id) { return giveItem(id); },
+  usePotion() { return usePotion(); },
+  useItem() { return useActiveItem(); },
+  nextLevel() { nextLevel(); },
   skipGrace() { G.grace = 0; },
   pickOffer(i) { G.modalT = 0; pickUpgrade(i); },
   start() { startGame(); },
@@ -1585,7 +1856,7 @@ G.debug = {
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
   updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, makeChest, openChest, triggerDash, startDragonFlight,
+  pickAutoTarget, update, makeChest, openChest, triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
 };
 
 // ============================================================ update
@@ -1629,11 +1900,12 @@ function update(dt) {
   G.time += dt;
   if (G.grace > 0) {
     G.grace -= dt;
-    if (G.grace > 0) { G.bannerT = 1; const t = 'Dragon awakens in ' + Math.ceil(G.grace); const b = $('banner'); if (b.textContent !== t) b.textContent = t; b.classList.add('on'); }
-    else { banner('🐉 The Volcanic Wyrm hunts!', 2.0); sfx('roar'); }
+    if (G.grace > 0) { G.bannerT = 1; const t = `Level ${G.level} awakens in ` + Math.ceil(G.grace); const b = $('banner'); if (b.textContent !== t) b.textContent = t; b.classList.add('on'); }
+    else { banner(`🐉 ${curLvl().name} hunts!`, 2.0); sfx('roar'); }
   }
   updatePlayer(dt);
   if (G.state !== 'playing') return;
+  updatePickups(dt);
   updateDragon(dt);
   if (G.state !== 'playing') return;
   updateFireballsAndHazards(dt);
@@ -1644,6 +1916,11 @@ function update(dt) {
   const open = G.chests.length;
   if (open < 4) G.chestTimer = Math.min(G.chestTimer, 1.5);
   if (G.chestTimer <= 0) { if (open < 14) spawnChest(); G.chestTimer = open < 8 ? 7.5 : 13; }
+  G.pickupTimer -= dt;
+  if (G.pickupTimer <= 0) {
+    if (G.pickups.length < 3) spawnMapPickup();
+    G.pickupTimer = 14;
+  }
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing') showUpgrade();
   updateHUD();
@@ -1661,9 +1938,19 @@ function stepEffects(dt) {
 }
 
 // ============================================================ pre-rendered sprite atlas (zero per-frame gradients!)
-const SEG_COL = [
-  ['#e02418', '#ff6446', '#7d0d08', '#ff9b52'], // crimson
-  ['#ffc61a', '#fff082', '#b87200', '#ffe27a'], // gold
+const SEG_PALETTES = [
+  [ // Level 1: Volcanic Crimson & Gold
+    ['#e02418', '#ff6446', '#7d0d08', '#ff9b52'],
+    ['#ffc61a', '#fff082', '#b87200', '#ffe27a'],
+  ],
+  [ // Level 2: Obsidian Charcoal & Molten Gold
+    ['#362f3d', '#6f627d', '#15101a', '#ff8c3a'],
+    ['#ff9d1a', '#ffe36e', '#944a00', '#ffca52'],
+  ],
+  [ // Level 3+: Inferno Elder Violet-Crimson & White-Gold
+    ['#a6144a', '#ff4f8b', '#4a0620', '#ff8c66'],
+    ['#ffe066', '#fffbe0', '#b87a00', '#fff0a8'],
+  ],
 ];
 const SPR = {};
 function makeCanvas(w, h, draw) {
@@ -1679,33 +1966,35 @@ function buildSprites() {
   });
   SPR.glowGold = mkGlow('rgba(255,236,120,0.65)', 'rgba(255,190,45,0.25)', 'rgba(255,160,20,0)');
   SPR.glowOrange = mkGlow('rgba(255,190,70,0.55)', 'rgba(255,95,20,0.22)', 'rgba(255,60,10,0)');
+  SPR.glowGreen = mkGlow('rgba(120,255,165,0.75)', 'rgba(55,220,115,0.28)', 'rgba(20,180,80,0)');
+  SPR.glowCyan = mkGlow('rgba(140,245,255,0.75)', 'rgba(60,200,255,0.28)', 'rgba(20,140,220,0)');
   SPR.glowFire = mkGlow('rgba(255,245,140,0.9)', 'rgba(255,90,15,0.55)', 'rgba(180,20,0,0)');
   SPR.glowBullet = mkGlow('rgba(255,252,210,0.95)', 'rgba(255,195,60,0.45)', 'rgba(255,140,20,0)');
   SPR.glowCrit = mkGlow('rgba(255,245,110,1)', 'rgba(255,195,30,0.55)', 'rgba(255,140,0,0)');
   SPR.shadow = mkGlow('rgba(16,4,0,0.5)', 'rgba(16,4,0,0.28)', 'rgba(16,4,0,0)');
 
-  // 2) glossy 3D dragon scale spheres (with & without golden dorsal spine)
-  const mkSeg = (colIdx, spine) => makeCanvas(76, 84, (g) => {
-    const c = SEG_COL[colIdx], cx = 38, cy = 46, r = 28;
+  // 2) glossy 3D dragon scale spheres across all 3 level palettes
+  const mkSeg = (palIdx, colIdx, spine) => makeCanvas(76, 84, (g) => {
+    const c = SEG_PALETTES[palIdx][colIdx], cx = 38, cy = 46, r = 28;
     const gr = g.createRadialGradient(cx - r * 0.28, cy - r * 0.35, r * 0.12, cx, cy, r * 1.08);
     gr.addColorStop(0, c[1]); gr.addColorStop(0.58, c[0]); gr.addColorStop(0.88, c[2]); gr.addColorStop(1, c[3]);
     g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, r, r * 0.9, 0, 0, TAU); g.fill();
-    g.strokeStyle = 'rgba(40,6,2,0.58)'; g.lineWidth = 1.6;
+    g.strokeStyle = 'rgba(25,5,10,0.62)'; g.lineWidth = 1.6;
     g.beginPath(); g.ellipse(cx, cy, r, r * 0.9, 0, 0, TAU); g.stroke();
     g.strokeStyle = c[2]; g.lineWidth = 2.0;
     for (let k = 0; k < 2; k++) {
       g.beginPath(); g.arc(cx, cy + r * (0.04 + k * 0.3), r * (0.66 - k * 0.14), 0.18 * PI, 0.82 * PI); g.stroke();
     }
-    g.fillStyle = 'rgba(255,255,240,0.34)';
+    g.fillStyle = 'rgba(255,255,245,0.34)';
     g.beginPath(); g.ellipse(cx - r * 0.28, cy - r * 0.36, r * 0.32, r * 0.18, 0, 0, TAU); g.fill();
     if (spine) {
-      g.fillStyle = colIdx ? '#ffe570' : '#ffaa1a'; g.strokeStyle = '#6b1408'; g.lineWidth = 1.4;
+      g.fillStyle = colIdx ? '#fff08a' : '#ffaa1a'; g.strokeStyle = '#4a0d08'; g.lineWidth = 1.4;
       g.beginPath(); g.moveTo(cx - 5, cy - r * 0.72); g.lineTo(cx, cy - r * 1.2); g.lineTo(cx + 5, cy - r * 0.72);
       g.closePath(); g.fill(); g.stroke();
     }
   });
-  SPR.seg = [mkSeg(0, false), mkSeg(1, false)];
-  SPR.segSpine = [mkSeg(0, true), mkSeg(1, true)];
+  SPR.segPal = SEG_PALETTES.map((_, p) => [mkSeg(p, 0, false), mkSeg(p, 1, false)]);
+  SPR.segSpinePal = SEG_PALETTES.map((_, p) => [mkSeg(p, 0, true), mkSeg(p, 1, true)]);
 
   // 3) 3D ornate treasure chest
   SPR.chest = makeCanvas(72, 68, (g) => {
@@ -1851,7 +2140,7 @@ function drawWings(D) {
     const span = (76 + 16 * Math.sin(F.flapPhase)) * open;
     const sweep = (-28 + flap * 32) * open;
     const tipY = span * (0.95 - Math.abs(flap) * 0.25);
-    ctx.fillStyle = '#cc2214'; ctx.strokeStyle = '#520804'; ctx.lineWidth = 2;
+    ctx.fillStyle = (D.theme && D.theme.wing) || '#cc2214'; ctx.strokeStyle = '#3a0608'; ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(10, 6);
     ctx.quadraticCurveTo(22 * open, tipY * 0.45, sweep + 14 * open, tipY);
@@ -1870,7 +2159,7 @@ function drawWings(D) {
   ctx.restore();
 }
 
-function drawSegment(sg) {
+function drawSegment(sg, D) {
   const z = sg.z || 0;
   const sx = sg.x + SKX * sg.y, sy = SKY * sg.y, r = sg.dr;
   if (!inView(sx, sy - z * 0.5, r + 42 + z)) return;
@@ -1878,7 +2167,8 @@ function drawSegment(sg) {
   drawShadow(sx, sy, r * (0.96 - hFrac * 0.42), r * (0.46 - hFrac * 0.2), 0.32 - hFrac * 0.16);
 
   const cy = sy - z - r * 0.62;
-  const img = (sg.i % 2 === 1 && r > 13) ? SPR.segSpine[sg.col] : SPR.seg[sg.col];
+  const pal = (D && D.paletteIdx) || 0;
+  const img = (sg.i % 2 === 1 && r > 13) ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col];
   const sc = r / 28;
   ctx.drawImage(img, sx - 38 * sc, cy - 46 * sc, 76 * sc, 84 * sc);
 
@@ -1900,7 +2190,8 @@ function drawHead(sg, D) {
   ctx.scale(1.04, 0.94);
   const roar = (D.roarT > 0 || D.chargeT > 0) ? Math.sin(G.time * 42) * 1.4 : 0; ctx.translate(roar, 0);
 
-  const red = '#e02418', dk = '#6b0a06', hi = '#ff6a46';
+  const th = D.theme || LEVEL_THEMES[0];
+  const red = th.headMain, dk = th.headDark, hi = th.headHi;
   const clawOff = D.flight.mode !== 'ground' ? -5 : 10;
   for (const sgn of [-1, 1]) {
     ctx.fillStyle = '#ffc61a'; ctx.strokeStyle = '#7a4500'; ctx.lineWidth = 1;
@@ -1923,7 +2214,7 @@ function drawHead(sg, D) {
   ctx.fillStyle = dk; ell(0, 1.5, 28.5, 22.5); ctx.fill();
   ctx.fillStyle = red; ell(0, 0, 27.5, 21.5); ctx.fill();
   ctx.fillStyle = hi; ell(-4, -7, 16, 8); ctx.fill();
-  ctx.fillStyle = '#e84126'; ell(20, 0, 16, 12.5); ctx.fill();
+  ctx.fillStyle = th.snout; ell(20, 0, 16, 12.5); ctx.fill();
   ctx.strokeStyle = dk; ctx.lineWidth = 1.3; ell(20, 0, 16, 12.5); ctx.stroke();
 
   if (D.chargeT > 0 || D.roarT > 0 || D.flight.mode === 'dive') {
@@ -2064,6 +2355,9 @@ function drawPlayer(P) {
   if (!gunBehind) drawGun();
   ctx.globalAlpha = 1;
 
+  if (P.furyT > 0) {
+    ctx.strokeStyle = '#ffe34d'; ctx.lineWidth = 2.4; ell(sx, sy - 15, 20, 24); ctx.stroke();
+  }
   if (P.adrenalineT > 0) {
     ctx.strokeStyle = 'rgba(120,248,255,0.65)'; ctx.lineWidth = 2; ell(sx, sy - 15, 16, 20); ctx.stroke();
   }
@@ -2079,6 +2373,25 @@ function drawPlayer(P) {
     ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(0, -4.5); ctx.lineTo(10, 0); ctx.lineTo(0, 4.5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
+}
+
+function drawPickups() {
+  if (!G.pickups.length) return;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '18px system-ui,sans-serif';
+  for (const pk of G.pickups) {
+    const it = ITEMS[pk.id]; if (!it) continue;
+    const sx = pk.x + SKX * pk.y, sy = SKY * pk.y;
+    if (!inView(sx, sy, 40)) continue;
+    const bob = Math.sin(G.time * 4.5 + pk.phase) * 4;
+    drawShadow(sx, sy, 12, 5.5, 0.34);
+    const gl = SPR[it.glow] || SPR.glowGold;
+    ctx.drawImage(gl, sx - 26, sy - 16 + bob - 26, 52, 52);
+    ctx.fillStyle = 'rgba(18,8,5,0.82)'; ctx.strokeStyle = it.col; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(sx, sy - 15 + bob, 13, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillText(it.emoji, sx, sy - 14.5 + bob);
+  }
+  ctx.textBaseline = 'alphabetic';
 }
 
 function drawWorld() {
@@ -2097,6 +2410,7 @@ function drawWorld() {
   drawBraziers(G.M);
   drawHazards();
   drawDiveTelegraph(D);
+  drawPickups();
 
   // ground shockwave rings
   for (const r of G.rings) {
@@ -2127,7 +2441,7 @@ function drawWorld() {
       drawWings(D); wingsDrawn = true;
     }
     if (it[1] === 0) drawChest(it[2]);
-    else if (it[1] === 1) drawSegment(it[2]);
+    else if (it[1] === 1) drawSegment(it[2], D);
     else if (it[1] === 2) drawHead(it[2], D);
     else drawPlayer(it[2]);
   }
@@ -2229,6 +2543,8 @@ function drawOverlay() {
   const mp = (x, y) => [mx + ((x - MARGIN) / T) * 3 * sc, my + ((y - MARGIN) / T) * 3 * sc];
   ctx.fillStyle = '#ffd23a';
   for (const c of G.chests) { const [x, y] = mp(c.x, c.y); ctx.fillRect(x - 1.5, y - 1.5, 3.5, 3.5); }
+  ctx.fillStyle = '#6bff95';
+  for (const pk of G.pickups) { const [x, y] = mp(pk.x, pk.y); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); }
   for (const s of D.segs) if (s.alive) {
     const [x, y] = mp(s.x, s.y);
     ctx.fillStyle = s.i === D.leader ? (D.flight.mode !== 'ground' ? '#fff066' : '#ff2a10') : '#ff6a3a';
@@ -2274,11 +2590,14 @@ function bindInput() {
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     input.keys[k] = true;
     if (k === ' ' || k === 'shift') triggerDash();
+    if (k === 'q') usePotion();
+    if (k === 'e') useActiveItem();
     if (k === 'm') toggleMute();
     if (k === 'p' || k === 'escape') togglePause();
     if (G.state === 'upgrade' && (k === '1' || k === '2')) pickUpgrade(+k - 1);
     if (k === 'enter') {
-      if (G.state === 'title' || G.state === 'over' || G.state === 'win') startGame();
+      if (G.state === 'title' || G.state === 'over') startGame();
+      else if (G.state === 'win') nextLevel();
       else if (G.state === 'paused') togglePause();
     }
     initAudio();
@@ -2315,14 +2634,18 @@ function bindInput() {
   $('startbtn').addEventListener('click', startGame);
   $('restartbtn').addEventListener('click', startGame);
   $('againbtn').addEventListener('click', startGame);
+  const nb = $('nextbtn'); if (nb) nb.addEventListener('click', nextLevel);
   $('resumebtn').addEventListener('click', togglePause);
   $('pausebtn').addEventListener('click', togglePause);
   $('mutebtn').addEventListener('click', toggleMute);
-  const db = $('dashbtn');
-  if (db) {
-    db.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); initAudio(); triggerDash(); });
-    db.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); triggerDash(); });
-  }
+  const bindAct = (id, fn) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); initAudio(); fn(); });
+    el.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); fn(); });
+  };
+  bindAct('dashbtn', triggerDash);
+  bindAct('potionbtn', usePotion);
+  bindAct('itembtn', useActiveItem);
   const bn = $('diff-normal'), bh = $('diff-hard');
   if (bn) bn.addEventListener('click', () => setDifficulty('normal'));
   if (bh) bh.addEventListener('click', () => setDifficulty('hard'));

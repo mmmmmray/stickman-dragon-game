@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐉</text></svg>">
 <title>Dragon Run — Volcanic Pathways</title>
 <style>
   :root {
@@ -108,6 +109,21 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     color: var(--gold-hi);
   }
+  #keyring { display: flex; gap: 4px; align-items: center; }
+  .keypill {
+    display: inline-flex; align-items: center; gap: 3px;
+    padding: 3px 8px; border-radius: 14px; font-size: 12px; font-weight: 900;
+    background: rgba(20, 8, 5, 0.9); border: 1.5px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+  }
+  #fpbadge {
+    display: none; pointer-events: auto; cursor: pointer;
+    margin: 5px auto 0; padding: 3px 12px; border-radius: 14px;
+    font-size: 11px; font-weight: 900; letter-spacing: 0.6px;
+    background: rgba(60, 18, 92, 0.92); border: 1.5px solid #d58cff;
+    color: #f6e0ff; box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+  }
+  #fpbadge.on { display: inline-block; }
   .ibtn {
     pointer-events: auto; width: 36px; height: 36px; border-radius: 50%;
     border: 1.5px solid var(--panel-border); background: rgba(24, 10, 6, 0.88);
@@ -336,8 +352,10 @@
       <div class="phase-tick" style="left:35%" title="Frenzy Phase"></div>
       <span id="dtext"></span>
     </div>
+    <button id="fpbadge" title="Click or press V to exit First-Person View">👁️ FIRST-PERSON · 18s [V]</button>
   </div>
   <div id="hud-right">
+    <div id="keyring"></div>
     <div id="chestcount">🧰 0</div>
     <button class="ibtn" id="pausebtn" title="Pause (P)">⏸</button>
     <button class="ibtn" id="mutebtn" title="Mute (M)">🔊</button>
@@ -354,22 +372,22 @@
 <div class="screen on" id="title">
   <div class="panel-box">
     <h1>🐉 DRAGON RUN</h1>
-    <p>Run volcanic stone pathways above molten magma while escalating winged dragons hunt you across increasingly deadly levels.</p>
-    <p>Crack <b>treasure chests</b> for upgrades, grab glowing <b>🧪 Potions &amp; Tactical Relics</b> on the paths, and <b>Dash</b> out of diving attacks &amp; fireballs!</p>
+    <p>Run volcanic pathways above molten magma while escalating winged dragons hunt you down.</p>
+    <p>Shoot wooden chests, hunt <b>🔑 colored keys</b> to unlock <b>armored metal vaults (2× Relic Bonus!)</b>, grab <b>🧪 Potions &amp; 👁️ First-Person Orbs</b>, and <b>Dash</b> out of dives!</p>
     <div class="diff-row" role="group" aria-label="Difficulty">
       <button class="diff-btn active" id="diff-normal" data-diff="normal">🔥 Normal</button>
       <button class="diff-btn" id="diff-hard" data-diff="hard">💀 Hard</button>
     </div><br>
     <button class="btn" id="startbtn">▶ START</button>
     <div class="keys">
-      <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> move · <kbd>SPACE</kbd> dash · <kbd>Q</kbd> potion · <kbd>E</kbd> item · <kbd>P</kbd> pause · <kbd>M</kbd> mute
+      <kbd>W A S D</kbd> / <kbd>←↑↓→</kbd> move · <kbd>SPACE</kbd> dash · <kbd>Q</kbd> potion · <kbd>E</kbd> item · <kbd>V</kbd> exit 1st-person · <kbd>P</kbd> pause
     </div>
   </div>
 </div>
 
 <div class="screen" id="upmodal">
-  <h2>🧰 Treasure Found!</h2>
-  <p>Choose one relic upgrade</p>
+  <h2 id="upTitle">🧰 Treasure Found!</h2>
+  <p id="upSub">Choose one relic upgrade</p>
   <div class="cards" id="cards"></div>
 </div>
 

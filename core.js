@@ -69,12 +69,22 @@ function levelCfg(lvl) {
   };
 }
 
-// ============================================================ extensible active items registry
+// ============================================================ extensible active items & key puzzle registry
+const KEY_COLORS = {
+  ruby: { id: 'ruby', name: 'Ruby', col: '#ff445c', dark: '#7a0b1a', hi: '#ff9ca8', glow: 'glowRuby' },
+  cobalt: { id: 'cobalt', name: 'Cobalt', col: '#3cb8ff', dark: '#0b427a', hi: '#a8e4ff', glow: 'glowCyan' },
+  emerald: { id: 'emerald', name: 'Emerald', col: '#42f584', dark: '#0b6b32', hi: '#b5ffd0', glow: 'glowGreen' },
+};
+const KEY_COLOR_IDS = ['ruby', 'cobalt', 'emerald'];
 const ITEMS = {
   potion: { id: 'potion', name: 'Health Potion', emoji: '🧪', slot: 'potion', max: 3, col: '#5eff8c', glow: 'glowGreen', desc: 'Heal +45 HP' },
   bomb: { id: 'bomb', name: 'Magma Bomb', emoji: '💣', slot: 'tactical', max: 2, col: '#ff9632', glow: 'glowOrange', desc: 'AoE blast + clear fireballs' },
   frost_nova: { id: 'frost_nova', name: 'Frost Nova', emoji: '❄️', slot: 'tactical', max: 2, col: '#7ae8ff', glow: 'glowCyan', desc: 'Freeze dragon & cancel dives' },
   fury_elixir: { id: 'fury_elixir', name: 'Fury Elixir', emoji: '⚡', slot: 'tactical', max: 2, col: '#ffe34d', glow: 'glowGold', desc: '5s +55% fire rate & +40% dmg' },
+  key_ruby: { id: 'key_ruby', name: 'Ruby Key', emoji: '🔑', slot: 'key', keyColor: 'ruby', col: '#ff445c', glow: 'glowRuby', desc: 'Unlocks Ruby Metal Vault (2× Relic!)' },
+  key_cobalt: { id: 'key_cobalt', name: 'Cobalt Key', emoji: '🔑', slot: 'key', keyColor: 'cobalt', col: '#3cb8ff', glow: 'glowCyan', desc: 'Unlocks Cobalt Metal Vault (2× Relic!)' },
+  key_emerald: { id: 'key_emerald', name: 'Emerald Key', emoji: '🔑', slot: 'key', keyColor: 'emerald', col: '#42f584', glow: 'glowGreen', desc: 'Unlocks Emerald Metal Vault (2× Relic!)' },
+  fp_orb: { id: 'fp_orb', name: 'Eagle Eye Orb', emoji: '👁️', slot: 'view', col: '#d58cff', glow: 'glowPurple', desc: 'Toggle 3D First-Person View!' },
 };
 const TACTICAL_IDS = ['bomb', 'frost_nova', 'fury_elixir'];
 
@@ -153,7 +163,7 @@ function noise(dur, vol, delay) {
 function sfx(name) {
   if (muted || !AC) return;
   const now = performance.now();
-  const minGap = { shoot: 65, hit: 42, kill: 55, hurt: 150, flap: 220 }[name] || 0;
+  const minGap = { shoot: 65, hit: 42, kill: 55, hurt: 150, flap: 220, clang: 140 }[name] || 0;
   if (minGap && lastSfx[name] && now - lastSfx[name] < minGap) return;
   lastSfx[name] = now;
   switch (name) {
@@ -161,6 +171,9 @@ function sfx(name) {
     case 'hit': tone(250, 0.05, 'triangle', 0.048, 120); break;
     case 'kill': noise(0.18, 0.09); tone(170, 0.2, 'sawtooth', 0.06, 48); break;
     case 'chest': tone(520, 0.1, 'triangle', 0.07); tone(780, 0.12, 'triangle', 0.07, null, 0.08); tone(1040, 0.22, 'triangle', 0.075, null, 0.16); break;
+    case 'clang': tone(1280, 0.08, 'triangle', 0.06, 940); tone(1860, 0.09, 'sine', 0.04, 1420, 0.02); break;
+    case 'unlock': [440, 554, 659, 880, 1108].forEach((f, i) => tone(f, 0.16, 'triangle', 0.075, null, i * 0.06)); break;
+    case 'fp': tone(320, 0.16, 'sine', 0.06, 880); tone(640, 0.24, 'triangle', 0.055, 1280, 0.06); break;
     case 'hurt': tone(150, 0.25, 'sawtooth', 0.09, 58); noise(0.12, 0.06); break;
     case 'pick': tone(660, 0.08, 'square', 0.05); tone(990, 0.14, 'square', 0.05, null, 0.07); break;
     case 'potion': tone(520, 0.09, 'sine', 0.07, 760); tone(780, 0.15, 'sine', 0.07, 1180, 0.08); break;
@@ -421,9 +434,10 @@ const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
   chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], parts: [], texts: [], arcs: [], rings: [], embers: [],
-  opened: 0, pending: 0, picks: {}, deck: [], offers: null, shake: 0, flash: 0,
-  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0,
+  opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], offers: null, shake: 0, flash: 0,
+  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
+  fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null },
   debug: {},
 };
 try { G.bestLevel = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); } catch (e) { /* ignore */ }
@@ -522,14 +536,17 @@ function newGame(isPreview, carryOver) {
     potions: prevP ? Math.min(ITEMS.potion.max, prevP.potions + 1) : 1,
     itemId: prevP ? prevP.itemId : null,
     itemCount: prevP ? prevP.itemCount : 0,
+    keys: { ruby: 0, cobalt: 0, emerald: 0 },
   };
   G.player = P; G.stats = P.stats;
   G.time = 0; G.chests = []; G.pickups = []; G.bullets = []; G.fireballs = []; G.hazards = [];
   G.parts = []; G.texts = []; G.arcs = []; G.rings = [];
-  G.opened = carryOver ? G.opened : 0; G.pending = 0;
+  G.opened = carryOver ? G.opened : 0; G.pending = 0; G.pendingQueue = [];
   G.picks = prevPicks || {}; G.deck = prevDeck || []; G.offers = null; G.shake = 0; G.flash = 0;
   G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5;
-  G.chestTimer = 11; G.pickupTimer = 9; G.segDropCounter = 0; G.won = false;
+  G.chestTimer = 17; G.pickupTimer = 11; G.segDropCounter = 0; G.farTimer = 0; G.won = false;
+  G.fp = { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null };
+  const fb = $('fpbadge'); if (fb) fb.classList.remove('on');
 
   const D = {
     segs: [], segCount, paletteIdx: lcfg.paletteIdx, theme: lcfg.theme,
@@ -572,12 +589,13 @@ function newGame(isPreview, carryOver) {
   placeInitialPickups(rng);
   G.cam.x = P.x + SKX * P.y; G.cam.y = SKY * P.y - 10;
   renderUpgradeChips();
+  renderKeyRing();
   const tf = $('tick-flight');
   if (tf) tf.style.left = Math.round(lcfg.flightUnlock * 100) + '%';
-  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}!` : 'Dragon awakens soon... crack open chests!', 2.8);
+  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}!` : 'Find 🔑 keys for armored vaults — dragon awakens soon!', 2.8);
 }
 
-// ------------------------------------------------------------ chests
+// ------------------------------------------------------------ chests & armored metal vaults
 function chestSpots(M) {
   const s = [];
   for (let id = 0; id < M.N; id++) {
@@ -596,27 +614,65 @@ function spotFree(x, y, minPlayer, minChest) {
   if (D) for (const s of D.segs) if (s.alive && s.z < 28 && hyp(s.x - x, s.y - y) < 80) return false;
   return true;
 }
-function makeChest(x, y) {
+function makeChest(x, y, keyColor) {
+  if (keyColor && KEY_COLORS[keyColor]) {
+    return { x, y, hp: 99999, max: 99999, flash: 0, r: CHEST_R + 2, born: G.time, phase: Math.random() * 6, locked: true, keyColor, hintT: 0 };
+  }
   const hp = Math.min(150, 42 + G.opened * 7);
-  return { x, y, hp, max: hp, flash: 0, r: CHEST_R, born: G.time, phase: Math.random() * 6 };
+  return { x, y, hp, max: hp, flash: 0, r: CHEST_R, born: G.time, phase: Math.random() * 6, locked: false, keyColor: null, hintT: 0 };
+}
+function spawnMatchingKey(chest, rng) {
+  const spots = G.chestSpots, P = G.player, D = G.dragon;
+  let best = null, bestScore = -1e9;
+  for (const s of spots) {
+    if (hyp(s.x - P.x, s.y - P.y) < 120) continue;
+    let blocked = false;
+    for (const c of G.chests) if (hyp(c.x - s.x, c.y - s.y) < 55) { blocked = true; break; }
+    if (blocked) continue;
+    for (const pk of G.pickups) if (hyp(pk.x - s.x, pk.y - s.y) < 60) { blocked = true; break; }
+    if (blocked) continue;
+    // Reward riskier spots: far from the vault itself, and leaning closer to dragon territory!
+    const distVault = hyp(s.x - chest.x, s.y - chest.y);
+    const distDragon = D ? hyp(s.x - D.x, s.y - D.y) : 400;
+    const distPlayer = hyp(s.x - P.x, s.y - P.y);
+    const score = Math.min(520, distVault) * 1.15 - distDragon * 0.42 + Math.min(340, distPlayer) * 0.25 + (rng ? rng() : Math.random()) * 75;
+    if (score > bestScore) { bestScore = score; best = s; }
+  }
+  if (!best && spots.length) best = spots[(Math.random() * spots.length) | 0];
+  if (best) spawnPickup(best.x, best.y, 'key_' + chest.keyColor, true);
 }
 function placeInitialChests(rng) {
   const spots = G.chestSpots.slice();
   for (let i = spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
   const P = G.player;
-  let near = 0;
+  // 1) Fewer shootable wooden chests (6 total) so players can't safely farm endlessly
+  let wood = 0;
   for (const s of spots) {
     const d = hyp(s.x - P.x, s.y - P.y);
-    if (near < 2 && d > 150 && d < 360 && spotFree(s.x, s.y, 140, 150)) { G.chests.push(makeChest(s.x, s.y)); near++; }
+    if (wood < 1 && d > 150 && d < 360 && spotFree(s.x, s.y, 140, 150)) { G.chests.push(makeChest(s.x, s.y)); wood++; }
   }
   for (const s of spots) {
-    if (G.chests.length >= 15) break;
-    if (spotFree(s.x, s.y, 200, 190)) G.chests.push(makeChest(s.x, s.y));
+    if (wood >= 6) break;
+    if (spotFree(s.x, s.y, 200, 185)) { G.chests.push(makeChest(s.x, s.y)); wood++; }
   }
   for (const s of spots) {
-    if (G.chests.length >= 11) break;
-    if (spotFree(s.x, s.y, 150, 110)) G.chests.push(makeChest(s.x, s.y));
+    if (wood >= 6) break;
+    if (spotFree(s.x, s.y, 145, 115)) { G.chests.push(makeChest(s.x, s.y)); wood++; }
   }
+  // 2) 4 Colored Locked Armored Metal Vaults blocking corridors (cannot be shot, unlock for 2x Relic Bonus!)
+  const vaultColors = ['ruby', 'cobalt', 'emerald', KEY_COLOR_IDS[(rng() * 3) | 0]];
+  const vaults = [];
+  for (const col of vaultColors) {
+    for (const s of spots) {
+      if (spotFree(s.x, s.y, 175, 145)) {
+        const v = makeChest(s.x, s.y, col);
+        G.chests.push(v); vaults.push(v);
+        break;
+      }
+    }
+  }
+  // 3) Spawn a matching colored key on riskier corridors for every locked metal vault
+  for (const v of vaults) spawnMatchingKey(v, rng);
 }
 function spawnChest() {
   const spots = G.chestSpots; if (!spots.length) return false;
@@ -635,17 +691,70 @@ function spawnChest() {
 function openChest(ch) {
   const i = G.chests.indexOf(ch); if (i < 0) return;
   G.chests.splice(i, 1);
-  G.opened++; G.pending++;
+  G.opened++; G.pending++; G.pendingQueue.push(1);
+  G.farTimer += 3.5;
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
   addText(ch.x, ch.y, '🧰 OPENED!', '#ffe46b', 18);
   G.rings.push({ x: ch.x, y: ch.y, r: 8, max: 82, life: 0.45, maxLife: 0.45, col: '255,224,100' });
   shake(4.5); sfx('chest');
   if (G.opened % 3 === 0) spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
 }
+function unlockMetalChest(ch) {
+  const i = G.chests.indexOf(ch); if (i < 0) return;
+  const P = G.player, kc = KEY_COLORS[ch.keyColor] || KEY_COLORS.ruby;
+  if (!P || !P.keys || (P.keys[ch.keyColor] || 0) <= 0) return false;
+  P.keys[ch.keyColor]--;
+  G.chests.splice(i, 1);
+  G.opened++; G.pending++; G.pendingQueue.push(2);
+  G.farTimer += 4.5;
+  renderKeyRing();
+  burst(ch.x, ch.y, 20, 48, [kc.col, kc.hi, '#ffffff', '#ffe066'], 260, 1.0, 4.0, 300, true);
+  addText(ch.x, ch.y, `🔐 ${kc.name.toUpperCase()} VAULT! 2× RELIC`, kc.col, 19);
+  G.rings.push({ x: ch.x, y: ch.y, r: 10, max: 110, life: 0.52, maxLife: 0.52, col: ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132' });
+  shake(7); sfx('unlock');
+  // Guaranteed bonus potion or tactical item drop from armored vault!
+  spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
+  return true;
+}
+
+// ------------------------------------------------------------ first-person mode toggle
+function toggleFirstPerson(force) {
+  const P = G.player;
+  const next = force === undefined ? !G.fp.active : !!force;
+  if (next) {
+    G.fp.active = true;
+    G.fp.t = G.fp.dur;
+    G.fp.target = null;
+    if (P) G.fp.yaw = P.aim || 0;
+    sfx('fp');
+    banner('👁️ FIRST-PERSON MODE! (18s · A/D Turn · W/S Move)', 2.2);
+    // Ensure another Eagle Eye Orb exists on the map so grabbing it can also revert!
+    if (!G.pickups.some((pk) => pk.id === 'fp_orb') && G.chestSpots && G.chestSpots.length) {
+      for (let t = 0; t < 24; t++) {
+        const s = G.chestSpots[(Math.random() * G.chestSpots.length) | 0];
+        if (spotFree(s.x, s.y, 220, 55)) { spawnPickup(s.x, s.y, 'fp_orb', true); break; }
+      }
+    }
+  } else {
+    if (G.fp.active) {
+      sfx('fp');
+      banner('🗺️ ISOMETRIC VIEW RESTORED', 1.4);
+    }
+    G.fp.active = false;
+    G.fp.t = 0;
+    G.fp.target = null;
+  }
+  const fb = $('fpbadge');
+  if (fb) {
+    fb.classList.toggle('on', G.fp.active);
+    if (G.fp.active) fb.textContent = `👁️ FIRST-PERSON · ${Math.ceil(G.fp.t)}s [V]`;
+  }
+  return G.fp.active;
+}
 
 // ------------------------------------------------------------ pickups & active items
-function spawnPickup(x, y, id) {
-  if (!ITEMS[id] || G.pickups.length >= 10) return null;
+function spawnPickup(x, y, id, force) {
+  if (!ITEMS[id] || (!force && G.pickups.length >= 14)) return null;
   let px = x, py = y;
   if (!walkable(G.M, px, py)) { const nn = nearestNode(G.M, px, py); px = nodeX(G.M, nn); py = nodeY(G.M, nn); }
   const pk = { x: px, y: py, id, born: G.time, phase: Math.random() * TAU };
@@ -656,20 +765,33 @@ function spawnPickup(x, y, id) {
 function placeInitialPickups(rng) {
   const spots = G.chestSpots.slice();
   for (let i = spots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
+  const P = G.player;
+  // Spawn 1 guaranteed Eagle Eye Orb reasonably close so players can discover 3D First-Person early!
+  let orbPlaced = false;
+  for (const s of spots) {
+    const d = hyp(s.x - P.x, s.y - P.y);
+    if (d > 170 && d < 390 && spotFree(s.x, s.y, 160, 55)) { spawnPickup(s.x, s.y, 'fp_orb', true); orbPlaced = true; break; }
+  }
+  if (!orbPlaced) {
+    for (const s of spots) { if (spotFree(s.x, s.y, 140, 55)) { spawnPickup(s.x, s.y, 'fp_orb', true); break; } }
+  }
   const plan = ['potion', 'potion', TACTICAL_IDS[(rng() * TACTICAL_IDS.length) | 0]];
   let idx = 0;
   for (const s of spots) {
     if (idx >= plan.length) break;
-    if (spotFree(s.x, s.y, 170, 55)) { spawnPickup(s.x, s.y, plan[idx++]); }
+    if (spotFree(s.x, s.y, 170, 55)) { spawnPickup(s.x, s.y, plan[idx++], true); }
   }
 }
 function spawnMapPickup() {
-  const spots = G.chestSpots; if (!spots.length || G.pickups.length >= 6) return false;
+  const spots = G.chestSpots; if (!spots.length) return false;
+  const nonKeyCount = G.pickups.filter((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot !== 'key').length;
+  if (nonKeyCount >= 5) return false;
+  const hasOrb = G.pickups.some((pk) => pk.id === 'fp_orb');
   for (let t = 0; t < 24; t++) {
     const s = spots[(Math.random() * spots.length) | 0];
     if (spotFree(s.x, s.y, 200, 60)) {
-      const id = Math.random() < 0.62 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0];
-      spawnPickup(s.x, s.y, id);
+      const id = (!hasOrb && Math.random() < 0.38) ? 'fp_orb' : (Math.random() < 0.58 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
+      spawnPickup(s.x, s.y, id, true);
       return true;
     }
   }
@@ -678,6 +800,15 @@ function spawnMapPickup() {
 function giveItem(id) {
   const P = G.player, it = ITEMS[id];
   if (!P || !it) return false;
+  if (it.slot === 'key') {
+    P.keys[it.keyColor] = (P.keys[it.keyColor] || 0) + 1;
+    addText(P.x, P.y - 36, `🔑 ${it.name.toUpperCase()}`, it.col, 16);
+    sfx('pickup'); renderKeyRing(); return true;
+  }
+  if (it.slot === 'view') {
+    toggleFirstPerson();
+    return true;
+  }
   if (it.slot === 'potion') {
     if (P.potions >= it.max) {
       // if already holding max potions and hurt, auto-sip a quick mini-heal so pickup never feels wasted!
@@ -712,6 +843,21 @@ function updatePickups(dt) {
       if (giveItem(pk.id)) {
         G.rings.push({ x: pk.x, y: pk.y, r: 4, max: 36, life: 0.28, maxLife: 0.28, col: '120,255,170' });
         G.pickups.splice(i, 1);
+      }
+    }
+  }
+  // Check locked Armored Metal Vault proximity: unlock if holding matching key, else show hint
+  for (let i = G.chests.length - 1; i >= 0; i--) {
+    const c = G.chests[i];
+    if (!c.locked) continue;
+    const d = hyp(P.x - c.x, P.y - c.y);
+    if (d < c.r + PR + 16) {
+      if (P.keys && (P.keys[c.keyColor] || 0) > 0) {
+        unlockMetalChest(c);
+      } else if (G.time > (c.hintT || 0)) {
+        c.hintT = G.time + 1.5;
+        const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby;
+        addText(c.x, c.y - 26, `🔒 NEED ${kc.name.toUpperCase()} KEY`, kc.col, 15);
       }
     }
   }
@@ -1129,6 +1275,14 @@ function dragonSpeed(D) {
   const frenzyMult = hpFrac <= 0.35 ? 1.15 : (hpFrac <= lcfg.flightUnlock ? 1.07 : 1.0);
   let v = DRAGON_BASE_SPEED * cfg.speedMult * lcfg.speedMult * frenzyMult * (1 + Math.min(0.55, G.time * 0.0026)) * (1 + 0.045 * D.enrage);
   v = Math.min(DRAGON_MAX_SPEED * cfg.speedMult * lcfg.speedMult, v);
+  // Hunter's Surge: closes distance fast when you wander far away to farm, eases back to fair speed once close!
+  if (G.player && D.flight && D.flight.mode === 'ground') {
+    const dp = hyp(G.player.x - D.x, G.player.y - D.y);
+    if (dp > 340) {
+      const surge = clamp((dp - 340) / 360, 0, 1);
+      v *= 1 + surge * 0.58;
+    }
+  }
   if (D.slowT > 0) v *= 1 - D.slowAmt;
   return v;
 }
@@ -1175,9 +1329,15 @@ function updateDragon(dt) {
       updateDragonFlight(D, dt, sp);
     } else {
       F.wingOpen = lerp(F.wingOpen, 0, Math.min(1, dt * 6));
-      if (F.unlocked) {
+      const dpNow = hyp(P.x - D.x, P.y - D.y);
+      if (dpNow > 440) G.farTimer += dt;
+      else if (dpNow < 280) G.farTimer = Math.max(0, G.farTimer - dt * 1.5);
+      if (G.farTimer >= 18 && D.aliveCount > 3 && dpNow > 120) {
+        G.farTimer = 0; F.unlocked = true; F.cd = 0;
+        if (startDragonFlight(D)) banner('🪽 DRAGON SCENTS YOUR GREED!', 2.2);
+      } else if (F.unlocked) {
         F.cd -= dt;
-        if (F.cd <= 0 && D.aliveCount > 3 && hyp(P.x - D.x, P.y - D.y) > 95) {
+        if (F.cd <= 0 && D.aliveCount > 3 && dpNow > 95) {
           startDragonFlight(D);
         }
       }
@@ -1315,6 +1475,16 @@ function killSeg(sg) {
   if (sg.i === D.leader) promoteHead(D);
 }
 function damageChest(c, amt, o) {
+  if (c.locked) {
+    c.flash = 0.14; sfx('clang');
+    const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby;
+    burst(c.x, c.y, 18, 6, ['#e8f2ff', '#ffffff', kc.col], 145, 0.3, 2.2, 260, true);
+    if (G.time > (c.hintT || 0)) {
+      c.hintT = G.time + 1.2;
+      addText(c.x, c.y - 24, `🔒 NEED ${kc.name.toUpperCase()} KEY`, kc.col, 15);
+    }
+    return;
+  }
   o = o || {};
   const d = amt * G.stats.chestDamageMult;
   c.hp -= d; c.flash = 0.12;
@@ -1355,7 +1525,7 @@ function nearestTarget(x, y, maxD, exclude) {
     const d = hyp(s.x - x, s.y - y) - s.r; if (d < bd) { bd = d; best = s; }
   }
   for (const c of G.chests) {
-    if (exclude && exclude.includes(c)) continue;
+    if (c.locked || (exclude && exclude.includes(c))) continue;
     const d = hyp(c.x - x, c.y - y) - c.r; if (d < bd) { bd = d; best = c; }
   }
   return best;
@@ -1370,10 +1540,27 @@ function pickAutoTarget() {
     if (sc < bs) { bs = sc; best = s; }
   }
   for (const c of G.chests) {
+    if (c.locked) continue;
     const d = hyp(c.x - P.x, c.y - P.y) - c.r;
     if (d > st.range) continue;
     if (d < bs) { bs = d; best = c; }
   }
+  return best;
+}
+function pickFirstPersonTarget() {
+  const P = G.player, st = G.stats;
+  const fx = Math.cos(G.fp.yaw), fy = Math.sin(G.fp.yaw);
+  let best = null, bs = 1e9;
+  const consider = (obj, r, prio) => {
+    const dx = obj.x - P.x, dy = obj.y - P.y, dist = hyp(dx, dy);
+    if (dist - r > st.range || dist < 1) return;
+    const dot = (dx * fx + dy * fy) / dist;
+    if (dot < 0.52) return;
+    const sc = dist * (1.35 - dot * 0.6) - prio;
+    if (sc < bs) { bs = sc; best = obj; }
+  };
+  for (const s of G.dragon.segs) if (s.alive) consider(s, s.r, s.i === G.dragon.leader ? 28 : 10);
+  for (const c of G.chests) if (!c.locked) consider(c, c.r, 0);
   return best;
 }
 function spawnBullet(a) {
@@ -1400,7 +1587,7 @@ function steerBullet(b, dt) {
     const d = hyp(s.x - b.x, s.y - b.y); if (d < bd) { bd = d; best = s; }
   }
   for (const c of G.chests) {
-    if (b.hit.includes(c)) continue;
+    if (c.locked || b.hit.includes(c)) continue;
     const d = hyp(c.x - b.x, c.y - b.y); if (d < bd) { bd = d; best = c; }
   }
   if (!best) return;
@@ -1515,11 +1702,17 @@ function triggerDash() {
   const P = G.player;
   if (!P || P.dead || G.state !== 'playing' || P.dashCd > 0) return false;
   const [ix, iy] = inputVector();
-  const l = hyp(ix, iy);
-  if (l > 0.15) { P.dashDirX = ix / l; P.dashDirY = iy / l; }
-  else {
-    const fl = hyp(P.lastDirX, P.lastDirY) || 1;
-    P.dashDirX = P.lastDirX / fl; P.dashDirY = P.lastDirY / fl;
+  if (G.fp.active) {
+    const dir = iy > 0.35 ? -1 : 1;
+    P.dashDirX = Math.cos(G.fp.yaw) * dir;
+    P.dashDirY = Math.sin(G.fp.yaw) * dir;
+  } else {
+    const l = hyp(ix, iy);
+    if (l > 0.15) { P.dashDirX = ix / l; P.dashDirY = iy / l; }
+    else {
+      const fl = hyp(P.lastDirX, P.lastDirY) || 1;
+      P.dashDirX = P.lastDirX / fl; P.dashDirY = P.lastDirY / fl;
+    }
   }
   P.dashT = DASH_DUR; P.dashInvul = DASH_INVUL; P.dashCd = DASH_CD;
   sfx('dash');
@@ -1546,13 +1739,26 @@ function movePlayer(dt) {
   const P = G.player, st = G.stats, M = G.M;
   const dashing = P.dashT > 0;
   let ix, iy;
-  if (dashing) { ix = P.dashDirX; iy = P.dashDirY; }
-  else { [ix, iy] = inputVector(); }
+  if (dashing) {
+    ix = P.dashDirX; iy = P.dashDirY;
+  } else if (G.fp.active) {
+    const [rx, ry] = inputVector();
+    if (Math.abs(rx) > 0.05) G.fp.yaw += rx * 2.55 * dt;
+    const fwd = -ry;
+    ix = Math.cos(G.fp.yaw) * fwd;
+    iy = Math.sin(G.fp.yaw) * fwd;
+  } else {
+    [ix, iy] = inputVector();
+  }
   const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1);
   const sp = st.moveSpeed * boost;
   const dx = ix * sp * dt, dy = iy * sp * dt;
   P.moving = hyp(ix, iy) > 0.1;
-  if (P.moving) { P.walk += dt * (dashing ? 20 : 12); P.lastDirX = ix; P.lastDirY = iy; }
+  if (P.moving) {
+    P.walk += dt * (dashing ? 20 : 12);
+    P.lastDirX = ix; P.lastDirY = iy;
+    if (G.fp.active) G.fp.bob += dt * (dashing ? 16 : 11);
+  }
   if (dashing && Math.random() < 0.75) {
     P.afterimages.push({ x: P.x, y: P.y, life: 0.24, max: 0.24 });
     if (P.afterimages.length > 10) P.afterimages.shift();
@@ -1614,7 +1820,22 @@ function updatePlayer(dt) {
 
   // aim & shoot
   let ang = null, hasTarget = false;
-  if (input.mouseDown && input.mouseIn && !input.touchActive) {
+  if (G.fp.active) {
+    const t = pickFirstPersonTarget();
+    G.fp.target = t;
+    if (t) {
+      let tx = t.x, ty = t.y;
+      if (t.vx !== undefined) {
+        const tt = hyp(tx - P.x, ty - P.y) / st.bulletSpeed;
+        tx += t.vx * tt * 0.7; ty += t.vy * tt * 0.7;
+      }
+      ang = Math.atan2(ty - P.y, tx - P.x); hasTarget = true;
+    } else if (input.mouseDown && input.mouseIn && !input.touchActive) {
+      ang = G.fp.yaw; hasTarget = true;
+    } else {
+      ang = G.fp.yaw;
+    }
+  } else if (input.mouseDown && input.mouseIn && !input.touchActive) {
     const w = screenToWorld(input.mx, input.my);
     ang = Math.atan2(w.y - P.y, w.x - P.x); hasTarget = true;
   } else {
@@ -1648,7 +1869,7 @@ function updatePlayer(dt) {
       if (hyp(s.x - ox, s.y - oy) < s.r + 10) { s.orbCd = 0.35; damageSeg(s, st.damage * 0.7 * st.dragonDamageMult, { col: '#d8f2ff' }); sfx('hit'); }
     }
     for (const c of G.chests.slice()) {
-      if ((c.orbCd || 0) > G.time) continue;
+      if (c.locked || (c.orbCd || 0) > G.time) continue;
       if (hyp(c.x - ox, c.y - oy) < c.r + 10) { c.orbCd = G.time + 0.35; damageChest(c, st.damage * 0.7); }
     }
   }
@@ -1727,14 +1948,20 @@ function showUpgrade() {
   const a = drawCard(); let b = drawCard();
   if (b === a) { const alt = drawCard(); G.deck.unshift(b); b = alt; }
   G.offers = [a, b];
+  const mult = G.pendingQueue.length ? G.pendingQueue[0] : 1;
+  const ut = $('upTitle'), us = $('upSub');
+  if (ut) ut.textContent = mult > 1 ? '🔐 Armored Vault Unlocked!' : '🧰 Treasure Found!';
+  if (us) us.textContent = mult > 1 ? 'Choose one relic — 2× POWER BONUS!' : 'Choose one relic upgrade';
   const box = $('cards'); box.innerHTML = '';
   G.offers.forEach((ui, i) => {
     const u = ups[ui], have = G.picks[u.id] || 0;
     const el = document.createElement('button');
     el.className = 'card';
     el.innerHTML = `<span class="em"></span><span class="nm"></span><span class="ds"></span><span class="lv"></span><span class="ky">KEY ${i + 1}</span>`;
-    el.querySelector('.em').textContent = u.emoji; el.querySelector('.nm').textContent = u.name; el.querySelector('.ds').textContent = u.desc;
-    el.querySelector('.lv').textContent = have ? `Stacked ×${have}` : 'New Relic';
+    el.querySelector('.em').textContent = u.emoji;
+    el.querySelector('.nm').textContent = (mult > 1 ? '2× ' : '') + u.name;
+    el.querySelector('.ds').textContent = u.desc;
+    el.querySelector('.lv').textContent = mult > 1 ? `Vault Bonus: Applies TWICE!` : (have ? `Stacked ×${have}` : 'New Relic');
     el.addEventListener('click', () => pickUpgrade(i));
     box.appendChild(el);
   });
@@ -1753,8 +1980,10 @@ function applyUpgrade(up) {
 function pickUpgrade(i) {
   if (G.state !== 'upgrade' || !G.offers || performance.now() - G.modalT < 350) return;
   const up = getUpgrades()[G.offers[i]];
-  applyUpgrade(up); G.pending = Math.max(0, G.pending - 1); sfx('pick');
-  addText(G.player.x, G.player.y - 40, up.emoji + ' ' + up.name, '#ffe066', 16);
+  const mult = G.pendingQueue.length ? G.pendingQueue.shift() : 1;
+  for (let k = 0; k < mult; k++) applyUpgrade(up);
+  G.pending = Math.max(0, G.pending - 1); sfx('pick');
+  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, '#ffe066', mult > 1 ? 18 : 16);
   G.offers = null; G.player.invul = Math.max(G.player.invul, 0.8);
   if (G.pending > 0) { showUpgrade(); return; }
   G.state = 'playing'; showScreen(null); updateHUD(true);
@@ -1766,6 +1995,23 @@ function renderUpgradeChips() {
     const u = ups.find((x) => x.id === id); if (!u) continue;
     const el = document.createElement('div'); el.className = 'chip'; el.title = u.name + ' — ' + u.desc;
     el.textContent = u.emoji; const b = document.createElement('b'); b.textContent = '×' + G.picks[id]; el.appendChild(b);
+    box.appendChild(el);
+  }
+}
+function renderKeyRing() {
+  const box = $('keyring'), P = G.player;
+  if (!box || !P || !P.keys) return;
+  box.innerHTML = '';
+  for (const k of KEY_COLOR_IDS) {
+    const cnt = P.keys[k] || 0;
+    if (cnt <= 0) continue;
+    const kc = KEY_COLORS[k];
+    const el = document.createElement('span');
+    el.className = 'keypill';
+    el.style.borderColor = kc.col;
+    el.style.color = kc.hi;
+    el.title = `${kc.name} Key — walk up to a ${kc.name} Metal Vault to unlock!`;
+    el.textContent = `🔑${cnt > 1 ? '×' + cnt : ''}`;
     box.appendChild(el);
   }
 }
@@ -1803,6 +2049,12 @@ function updateHUD(force) {
   setW($('dfill'), sum / D.totalMax);
   setTxt($('dtext'), `${D.aliveCount}/${D.segCount || SEGMENTS} scales`);
   setTxt($('chestcount'), '🧰 ' + G.opened);
+
+  const fb = $('fpbadge');
+  if (fb) {
+    fb.classList.toggle('on', G.fp.active);
+    if (G.fp.active) setTxt(fb, `👁️ FIRST-PERSON · ${Math.ceil(G.fp.t)}s [V]`);
+  }
 
   const ph = $('dphase');
   if (ph) {
@@ -1843,6 +2095,9 @@ G.debug = {
   usePotion() { return usePotion(); },
   useItem() { return useActiveItem(); },
   nextLevel() { nextLevel(); },
+  toggleFP(force) { return toggleFirstPerson(force); },
+  spawnKey(col) { const P = G.player; return spawnPickup(P.x + 56, P.y, 'key_' + (col || 'ruby'), true); },
+  spawnMetalChest(col) { const P = G.player; const c = makeChest(P.x + 84, P.y, col || 'ruby'); G.chests.push(c); return c; },
   skipGrace() { G.grace = 0; },
   pickOffer(i) { G.modalT = 0; pickUpgrade(i); },
   start() { startGame(); },
@@ -1856,7 +2111,8 @@ G.debug = {
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
   updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, makeChest, openChest, triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
+  pickAutoTarget, update, makeChest, openChest, unlockMetalChest, toggleFirstPerson,
+  triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
 };
 
 // ============================================================ update
@@ -1898,6 +2154,10 @@ function update(dt) {
   }
   if (G.state !== 'playing') return;
   G.time += dt;
+  if (G.fp.active) {
+    G.fp.t -= dt;
+    if (G.fp.t <= 0) toggleFirstPerson(false);
+  }
   if (G.grace > 0) {
     G.grace -= dt;
     if (G.grace > 0) { G.bannerT = 1; const t = `Level ${G.level} awakens in ` + Math.ceil(G.grace); const b = $('banner'); if (b.textContent !== t) b.textContent = t; b.classList.add('on'); }
@@ -1913,13 +2173,14 @@ function update(dt) {
   updateBullets(dt);
   for (const c of G.chests) c.flash = Math.max(0, c.flash - dt);
   G.chestTimer -= dt;
-  const open = G.chests.length;
-  if (open < 4) G.chestTimer = Math.min(G.chestTimer, 1.5);
-  if (G.chestTimer <= 0) { if (open < 14) spawnChest(); G.chestTimer = open < 8 ? 7.5 : 13; }
+  let openWood = 0;
+  for (const c of G.chests) if (!c.locked) openWood++;
+  if (openWood < 2) G.chestTimer = Math.min(G.chestTimer, 3.0);
+  if (G.chestTimer <= 0) { if (openWood < 6) spawnChest(); G.chestTimer = 17; }
   G.pickupTimer -= dt;
   if (G.pickupTimer <= 0) {
-    if (G.pickups.length < 3) spawnMapPickup();
-    G.pickupTimer = 14;
+    spawnMapPickup();
+    G.pickupTimer = 13;
   }
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing') showUpgrade();
@@ -1968,6 +2229,8 @@ function buildSprites() {
   SPR.glowOrange = mkGlow('rgba(255,190,70,0.55)', 'rgba(255,95,20,0.22)', 'rgba(255,60,10,0)');
   SPR.glowGreen = mkGlow('rgba(120,255,165,0.75)', 'rgba(55,220,115,0.28)', 'rgba(20,180,80,0)');
   SPR.glowCyan = mkGlow('rgba(140,245,255,0.75)', 'rgba(60,200,255,0.28)', 'rgba(20,140,220,0)');
+  SPR.glowRuby = mkGlow('rgba(255,95,120,0.8)', 'rgba(255,40,65,0.32)', 'rgba(180,10,30,0)');
+  SPR.glowPurple = mkGlow('rgba(225,155,255,0.85)', 'rgba(165,70,255,0.34)', 'rgba(90,15,180,0)');
   SPR.glowFire = mkGlow('rgba(255,245,140,0.9)', 'rgba(255,90,15,0.55)', 'rgba(180,20,0,0)');
   SPR.glowBullet = mkGlow('rgba(255,252,210,0.95)', 'rgba(255,195,60,0.45)', 'rgba(255,140,20,0)');
   SPR.glowCrit = mkGlow('rgba(255,245,110,1)', 'rgba(255,195,30,0.55)', 'rgba(255,140,0,0)');
@@ -1996,7 +2259,7 @@ function buildSprites() {
   SPR.segPal = SEG_PALETTES.map((_, p) => [mkSeg(p, 0, false), mkSeg(p, 1, false)]);
   SPR.segSpinePal = SEG_PALETTES.map((_, p) => [mkSeg(p, 0, true), mkSeg(p, 1, true)]);
 
-  // 3) 3D ornate treasure chest
+  // 3) 3D ornate wooden treasure chest
   SPR.chest = makeCanvas(72, 68, (g) => {
     g.translate(36, 62);
     const w = 22;
@@ -2017,6 +2280,43 @@ function buildSprites() {
     g.beginPath(); g.rect(-5, -25, 10, 11); g.fill(); g.stroke();
     g.fillStyle = '#3d2200'; g.beginPath(); g.ellipse(0, -19.8, 1.8, 2.4, 0, 0, TAU); g.fill();
   });
+
+  // 3b) Heavy riveted Armored Metal Vault chests (color-coded for Ruby, Cobalt, Emerald keys!)
+  SPR.metalChest = {};
+  for (const keyId of KEY_COLOR_IDS) {
+    const kc = KEY_COLORS[keyId];
+    SPR.metalChest[keyId] = makeCanvas(76, 72, (g) => {
+      g.translate(38, 65);
+      const w = 24;
+      // Brushed gunmetal steel body
+      const bg = g.createLinearGradient(-w, -22, w, 0);
+      bg.addColorStop(0, '#727e91'); bg.addColorStop(0.45, '#465061'); bg.addColorStop(1, '#262d38');
+      g.fillStyle = bg; g.strokeStyle = '#141922'; g.lineWidth = 1.8;
+      g.beginPath(); g.rect(-w, -21, w * 2, 20); g.fill(); g.stroke();
+      // Armored angled steel lid
+      const lg = g.createLinearGradient(0, -44, 0, -20);
+      lg.addColorStop(0, '#9aa8bd'); lg.addColorStop(0.5, '#59667a'); lg.addColorStop(1, '#313a47');
+      g.fillStyle = lg;
+      g.beginPath(); g.moveTo(-w, -21); g.lineTo(-w + 4, -39); g.lineTo(w - 4, -39); g.lineTo(w, -21); g.closePath(); g.fill(); g.stroke();
+      // Glowing colored energy seam along lid
+      g.strokeStyle = kc.col; g.lineWidth = 2.4;
+      g.beginPath(); g.moveTo(-w + 2, -21); g.lineTo(w - 2, -21); g.stroke();
+      // Heavy colored-trim reinforcement straps with steel rivets
+      g.fillStyle = kc.dark; g.strokeStyle = kc.col; g.lineWidth = 1.3;
+      for (const bx of [-w + 4, w - 10]) { g.beginPath(); g.rect(bx, -38, 6, 36); g.fill(); g.stroke(); }
+      g.fillStyle = '#dce6f5';
+      for (const rx of [-w + 7, w - 7]) for (const ry of [-33, -14, -5]) { g.beginPath(); g.arc(rx, ry, 1.4, 0, TAU); g.fill(); }
+      // Central glowing colored armored padlock plate
+      g.fillStyle = kc.dark; g.strokeStyle = kc.hi; g.lineWidth = 1.8;
+      g.beginPath(); g.arc(0, -28, 5, PI, 0); g.stroke();
+      g.fillStyle = kc.col; g.strokeStyle = '#180c10'; g.lineWidth = 1.3;
+      g.beginPath(); g.rect(-7, -27, 14, 14); g.fill(); g.stroke();
+      // Keyhole
+      g.fillStyle = '#14090d';
+      g.beginPath(); g.arc(0, -21.5, 2.3, 0, TAU); g.fill();
+      g.fillRect(-1.3, -21, 2.6, 5.2);
+    });
+  }
 
   // 4) glossy 3D cyan player body + head
   SPR.pBody = makeCanvas(28, 32, (g) => {
@@ -2051,6 +2351,41 @@ function buildBgCache() {
       g.beginPath(); g.moveTo(0, by + 22);
       for (let x = 0; x <= w; x += 80) g.lineTo(x, by + Math.sin(x * 0.009 + i * 1.4) * 20);
       g.lineTo(w, by + 40); g.lineTo(0, by + 40); g.closePath(); g.fill();
+    }
+  });
+  // First-person 3D volcanic cavern sky & molten chasm backdrop (baked once on resize!)
+  SPR.fpBg = makeCanvas(w, h, (g) => {
+    const hy = h * 0.46;
+    const sky = g.createLinearGradient(0, 0, 0, hy);
+    sky.addColorStop(0, '#140510');
+    sky.addColorStop(0.42, '#4a1216');
+    sky.addColorStop(0.78, '#b83a10');
+    sky.addColorStop(1, '#ff9836');
+    g.fillStyle = sky; g.fillRect(0, 0, w, hy + 2);
+    const lava = g.createLinearGradient(0, hy, 0, h);
+    lava.addColorStop(0, '#ff8e28');
+    lava.addColorStop(0.28, '#c93808');
+    lava.addColorStop(0.7, '#751806');
+    lava.addColorStop(1, '#330804');
+    g.fillStyle = lava; g.fillRect(0, hy, w, h - hy);
+    // glowing volcanic caldera horizon bloom
+    const sun = g.createRadialGradient(w * 0.5, hy, 8, w * 0.5, hy, w * 0.55);
+    sun.addColorStop(0, 'rgba(255,235,145,0.55)');
+    sun.addColorStop(0.45, 'rgba(255,130,35,0.2)');
+    sun.addColorStop(1, 'rgba(255,80,10,0)');
+    g.fillStyle = sun; g.fillRect(0, 0, w, h);
+    // distant basalt spires along horizon
+    g.fillStyle = 'rgba(38,10,8,0.62)';
+    g.beginPath(); g.moveTo(0, hy + 4);
+    const peaks = [0, 0.08, 0.17, 0.28, 0.39, 0.52, 0.64, 0.77, 0.89, 1.0];
+    const hts = [0.06, 0.16, 0.09, 0.21, 0.08, 0.14, 0.23, 0.11, 0.18, 0.07];
+    for (let i = 0; i < peaks.length; i++) g.lineTo(peaks[i] * w, hy - hts[i] * h);
+    g.lineTo(w, hy + 4); g.closePath(); g.fill();
+    // magma streaks below horizon
+    g.fillStyle = 'rgba(255,210,85,0.14)';
+    for (let i = 0; i < 5; i++) {
+      const ly = hy + (h - hy) * (0.14 + i * 0.18);
+      g.fillRect(0, ly, w, 3 + i * 2);
     }
   });
 }
@@ -2279,9 +2614,39 @@ function drawHazards() {
 
 function drawChest(c) {
   const sx = c.x + SKX * c.y, sy = SKY * c.y;
-  if (!inView(sx, sy, 65)) return;
+  if (!inView(sx, sy, 68)) return;
   const age = G.time - c.born, sc = age < 0.4 ? 0.3 + 0.7 * Math.min(1, age / 0.4) * (1 + 0.25 * Math.sin(age * 8)) : 1;
-  drawShadow(sx, sy, 25, 11, 0.36);
+  drawShadow(sx, sy, c.locked ? 27 : 25, 11, 0.36);
+
+  if (c.locked) {
+    const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby;
+    const hasKey = G.player && G.player.keys && (G.player.keys[c.keyColor] || 0) > 0;
+    const gl = (hasKey ? 0.72 : 0.42) + 0.25 * Math.sin(G.time * (hasKey ? 7 : 3.5) + c.phase);
+    ctx.globalAlpha = gl;
+    ctx.drawImage(SPR[kc.glow] || SPR.glowRuby, sx - 48, sy - 60, 96, 96);
+    ctx.globalAlpha = 1;
+    const img = SPR.metalChest[c.keyColor] || SPR.metalChest.ruby;
+    if (sc === 1) ctx.drawImage(img, sx - 38, sy - 65);
+    else ctx.drawImage(img, sx - 38 * sc, sy - 65 * sc, 76 * sc, 72 * sc);
+    if (c.flash > 0) { ctx.fillStyle = `rgba(220,240,255,${Math.min(0.82, c.flash * 6)})`; ctx.fillRect(sx - 24, sy - 42, 48, 42); }
+    const a = G.time * 2.8 + c.phase;
+    ctx.fillStyle = kc.hi;
+    ctx.fillRect(sx + Math.cos(a) * 26 - 1.5, sy - 20 + Math.sin(a * 1.3) * 11 - 1.5, 3, 3);
+    ctx.fillRect(sx - Math.cos(a) * 26 - 1.5, sy - 20 - Math.sin(a * 1.3) * 11 - 1.5, 3, 3);
+    // Floating key badge above locked metal vault
+    const bob = Math.sin(G.time * 4 + c.phase) * 2.5;
+    ctx.textAlign = 'center';
+    ctx.font = '900 10px system-ui,sans-serif';
+    ctx.fillStyle = 'rgba(14,8,10,0.84)';
+    const bw = hasKey ? 70 : 62;
+    ctx.fillRect(sx - bw / 2, sy - 58 + bob, bw, 14);
+    ctx.strokeStyle = kc.col; ctx.lineWidth = 1.3;
+    ctx.strokeRect(sx - bw / 2, sy - 58 + bob, bw, 14);
+    ctx.fillStyle = hasKey ? '#fff6b8' : kc.hi;
+    ctx.fillText(hasKey ? '🔓 2× OPEN!' : `🔒 ${kc.name.toUpperCase()}`, sx, sy - 47.5 + bob);
+    return;
+  }
+
   const gl = 0.42 + 0.22 * Math.sin(G.time * 3.5 + c.phase);
   ctx.globalAlpha = gl;
   ctx.drawImage(SPR.glowGold, sx - 44, sy - 58, 88, 88);
@@ -2518,39 +2883,467 @@ function drawWorld() {
   }
 }
 
+// ============================================================ 3D First-Person renderer (zero per-frame gradients!)
+function clipPolyNear(pts, near) {
+  const out = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const inA = a[1] >= near, inB = b[1] >= near;
+    if (inA) out.push(a);
+    if (inA !== inB) {
+      const t = (near - a[1]) / ((b[1] - a[1]) || 1e-6);
+      out.push([a[0] + (b[0] - a[0]) * t, near, a[2] + (b[2] - a[2]) * t]);
+    }
+  }
+  return out;
+}
+
+function drawFPHead(sx, sy, sc, D, sg) {
+  const th = D.theme || LEVEL_THEMES[0];
+  const r = 28 * sc;
+  if (r < 3) return;
+  ctx.save(); ctx.translate(sx, sy);
+  // Sweeping wings if airborne!
+  if (D.flight && D.flight.wingOpen > 0.05) {
+    const op = D.flight.wingOpen, fl = Math.sin(D.flight.flapPhase) * 0.35;
+    const span = r * (3.1 + fl * 0.6) * op;
+    ctx.fillStyle = th.wing || '#cc2214'; ctx.strokeStyle = '#2e0506'; ctx.lineWidth = Math.max(1.2, 2 * sc);
+    for (const sgn of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(sgn * r * 0.6, -r * 0.1);
+      ctx.quadraticCurveTo(sgn * span * 0.55, -r * (1.2 + fl), sgn * span, -r * (0.4 + fl * 1.1));
+      ctx.quadraticCurveTo(sgn * span * 0.65, r * 0.35, sgn * r * 0.65, r * 0.35);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+  }
+  // Curved horns
+  ctx.fillStyle = '#f5dfb0'; ctx.strokeStyle = '#5c3c12'; ctx.lineWidth = Math.max(1, 1.4 * sc);
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sgn * r * 0.55, -r * 0.52);
+    ctx.quadraticCurveTo(sgn * r * 1.25, -r * 1.1, sgn * r * 1.38, -r * 1.55);
+    ctx.quadraticCurveTo(sgn * r * 0.85, -r * 1.05, sgn * r * 0.25, -r * 0.72);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  // Main armored skull
+  ctx.fillStyle = th.headDark; ell(0, r * 0.08, r * 1.06, r * 0.94); ctx.fill();
+  ctx.fillStyle = th.headMain; ell(0, 0, r, r * 0.88); ctx.fill();
+  ctx.fillStyle = th.headHi; ell(0, -r * 0.36, r * 0.58, r * 0.26); ctx.fill();
+  // Snout + roaring fiery maw
+  ctx.fillStyle = th.snout; ell(0, r * 0.34, r * 0.62, r * 0.44); ctx.fill();
+  ctx.strokeStyle = th.headDark; ctx.lineWidth = Math.max(1, 1.5 * sc); ell(0, r * 0.34, r * 0.62, r * 0.44); ctx.stroke();
+  if (D.chargeT > 0 || D.roarT > 0 || D.flight.mode === 'dive') {
+    ctx.fillStyle = `rgba(255,210,60,${0.65 + 0.35 * Math.sin(G.time * 24)})`;
+    ell(0, r * 0.44, r * 0.38, r * 0.22); ctx.fill();
+  }
+  // Fangs
+  ctx.fillStyle = '#fff';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sgn * r * 0.22, r * 0.5);
+    ctx.lineTo(sgn * r * 0.32, r * 0.82);
+    ctx.lineTo(sgn * r * 0.42, r * 0.48);
+    ctx.closePath(); ctx.fill();
+  }
+  // Fierce glowing eyes
+  for (const sgn of [-1, 1]) {
+    ctx.fillStyle = '#fff59c'; ell(sgn * r * 0.42, -r * 0.12, r * 0.22, r * 0.16); ctx.fill();
+    ctx.fillStyle = '#ff9800'; ell(sgn * r * 0.42, -r * 0.12, r * 0.15, r * 0.12); ctx.fill();
+    ctx.fillStyle = '#120300'; ell(sgn * r * 0.42, -r * 0.12, r * 0.06, r * 0.12); ctx.fill();
+    ctx.strokeStyle = th.headDark; ctx.lineWidth = Math.max(1.2, 2.2 * sc);
+    ctx.beginPath(); ctx.moveTo(sgn * r * 0.16, -r * 0.04); ctx.lineTo(sgn * r * 0.68, -r * 0.3); ctx.stroke();
+  }
+  if (sg.flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, sg.flash * 8)})`;
+    ell(0, 0, r * 1.04, r * 0.92); ctx.fill();
+  }
+  ctx.restore();
+  if (sg.hp < sg.max && r > 8) hpBar(sx, sy - r * 1.15, Math.min(72, Math.max(26, r * 1.6)), sg.hp / sg.max, '#ff5a3a');
+}
+
+function renderFirstPerson(ox, oy) {
+  const M = G.M, P = G.player, D = G.dragon, st = G.stats;
+  if (!M || !P || !D) return;
+  const yaw = G.fp.yaw;
+  const fx = Math.cos(yaw), fy = Math.sin(yaw);
+  const rx = -fy, ry = fx;
+  const bob = Math.sin(G.fp.bob) * (P.moving ? 3.2 : 0);
+  const EYE_Z = 34 + bob * 0.45;
+  const NEAR = 8;
+  const FOCAL = Math.min(cw, ch) * 0.78;
+  const CX = cw * 0.5 + ox * 1.5;
+  const HY = ch * 0.46 + oy * 1.5 + bob * 0.8;
+  const MAX_DIST = 430;
+
+  // 1) Pre-rendered volcanic caldera sky + magma chasm horizon
+  if (SPR.fpBg) ctx.drawImage(SPR.fpBg, 0, 0, cw, ch);
+  // Turning parallax embers
+  const yawFrac = ((yaw / TAU) % 1 + 1) % 1;
+  ctx.fillStyle = '#ffe588';
+  for (const e of G.embers) {
+    const ex = (((e.x - yawFrac * (1.2 + e.par)) % 1 + 1) % 1) * cw;
+    const ey = e.y * ch;
+    ctx.globalAlpha = 0.32 + 0.38 * Math.sin(e.p);
+    ctx.fillRect(ex, ey, e.s, e.s * 1.3);
+  }
+  ctx.globalAlpha = 1;
+
+  const toCam = (wx, wy, wz) => {
+    const dx = wx - P.x, dy = wy - P.y;
+    return [dx * rx + dy * ry, dx * fx + dy * fy, wz - EYE_Z];
+  };
+  const proj = (c) => [CX + (c[0] / c[1]) * FOCAL, HY - (c[2] / c[1]) * FOCAL];
+  const drawQuad3D = (c0, c1, c2, c3, fill, stroke, lw) => {
+    if (c0[1] < NEAR && c1[1] < NEAR && c2[1] < NEAR && c3[1] < NEAR) return;
+    let poly = [c0, c1, c2, c3];
+    if (c0[1] < NEAR || c1[1] < NEAR || c2[1] < NEAR || c3[1] < NEAR) {
+      poly = clipPolyNear(poly, NEAR);
+      if (poly.length < 3) return;
+    }
+    ctx.beginPath();
+    const p0 = proj(poly[0]);
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 1; i < poly.length; i++) {
+      const pi = proj(poly[i]);
+      ctx.lineTo(pi[0], pi[1]);
+    }
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  };
+  const drawEdge3D = (a, b) => {
+    if (a[1] < NEAR && b[1] < NEAR) return;
+    let pA = a, pB = b;
+    if (pA[1] < NEAR) { const t = (NEAR - pA[1]) / (pB[1] - pA[1]); pA = [pA[0] + (pB[0] - pA[0]) * t, NEAR, pA[2] + (pB[2] - pA[2]) * t]; }
+    else if (pB[1] < NEAR) { const t = (NEAR - pB[1]) / (pA[1] - pB[1]); pB = [pB[0] + (pA[0] - pB[0]) * t, NEAR, pB[2] + (pA[2] - pB[2]) * t]; }
+    const sA = proj(pA), sB = proj(pB);
+    ctx.moveTo(sA[0], sA[1]); ctx.lineTo(sB[0], sB[1]);
+  };
+
+  // 2) Visible 3D volcanic stone walkway tiles (radius 13 tiles, back-to-front painter sort)
+  const ptx = Math.floor((P.x - MARGIN) / T), pty = Math.floor((P.y - MARGIN) / T);
+  const RAD = 13;
+  const tiles = [];
+  const xMin = Math.max(0, ptx - RAD), xMax = Math.min(M.tw - 1, ptx + RAD);
+  const yMin = Math.max(0, pty - RAD), yMax = Math.min(M.th - 1, pty + RAD);
+  for (let ty = yMin; ty <= yMax; ty++) {
+    const wy = MARGIN + (ty + 0.5) * T;
+    for (let tx = xMin; tx <= xMax; tx++) {
+      if (M.solid[ty * M.tw + tx] !== 1) continue;
+      const wx = MARGIN + (tx + 0.5) * T;
+      const dx = wx - P.x, dy = wy - P.y;
+      const d = dx * fx + dy * fy;
+      if (d < -T || d > MAX_DIST) continue;
+      const lat = dx * rx + dy * ry;
+      if (Math.abs(lat) > Math.max(48, d * 1.25 + 48)) continue;
+      tiles.push([d * d + lat * lat, tx, ty, d]);
+    }
+  }
+  tiles.sort((a, b) => b[0] - a[0]);
+
+  const solid = (tx, ty) => isSolidTile(M, tx, ty);
+  for (let i = 0; i < tiles.length; i++) {
+    const [, tx, ty, d] = tiles[i];
+    const x0 = MARGIN + tx * T, x1 = x0 + T, y0 = MARGIN + ty * T, y1 = y0 + T;
+    const c00 = toCam(x0, y0, 0), c10 = toCam(x1, y0, 0), c11 = toCam(x1, y1, 0), c01 = toCam(x0, y1, 0);
+    const fog = clamp((d - 110) / 320, 0, 0.72);
+    const alt = ((tx + ty) & 1) ? 3 : 0;
+
+    // Exposed basalt cliff drop-offs facing the camera
+    const wallL = Math.round(16 - fog * 7);
+    const wallFill = `rgb(${Math.round(52 + fog * 42)},${Math.round(30 + fog * 14)},${Math.round(22 + fog * 4)})`;
+    const wallSide = `rgb(${Math.round(38 + fog * 36)},${Math.round(22 + fog * 12)},${Math.round(18 + fog * 4)})`;
+    if (!solid(tx, ty - 1) && P.y < y0) {
+      drawQuad3D(c00, c10, toCam(x1, y0, -36), toCam(x0, y0, -36), wallFill, 'rgba(255,140,45,0.28)', 1);
+    }
+    if (!solid(tx, ty + 1) && P.y > y1) {
+      drawQuad3D(c11, c01, toCam(x0, y1, -36), toCam(x1, y1, -36), wallFill, 'rgba(255,140,45,0.28)', 1);
+    }
+    if (!solid(tx - 1, ty) && P.x < x0) {
+      drawQuad3D(c01, c00, toCam(x0, y0, -36), toCam(x0, y1, -36), wallSide, 'rgba(255,120,40,0.24)', 1);
+    }
+    if (!solid(tx + 1, ty) && P.x > x1) {
+      drawQuad3D(c10, c11, toCam(x1, y1, -36), toCam(x1, y0, -36), wallSide, 'rgba(255,120,40,0.24)', 1);
+    }
+
+    // Top volcanic stone slab
+    const baseR = Math.round(lerp(76 + alt * 3, 128, fog));
+    const baseG = Math.round(lerp(60 + alt * 2, 56, fog));
+    const baseB = Math.round(lerp(52 + alt * 2, 30, fog));
+    drawQuad3D(c00, c10, c11, c01, `rgb(${baseR},${baseG},${baseB})`, `rgba(22,8,4,${(0.35 - fog * 0.2).toFixed(2)})`, 0.9);
+
+    // Bright beveled walkway edges so corridors & turns read unmistakably in 3D!
+    const eN = !solid(tx, ty - 1), eS = !solid(tx, ty + 1), eW = !solid(tx - 1, ty), eE = !solid(tx + 1, ty);
+    if (eN || eS || eW || eE) {
+      ctx.strokeStyle = `rgba(255,198,125,${(0.72 - fog * 0.45).toFixed(2)})`;
+      ctx.lineWidth = Math.max(1.2, 2.2 - fog);
+      ctx.beginPath();
+      if (eN) drawEdge3D(c00, c10);
+      if (eS) drawEdge3D(c01, c11);
+      if (eW) drawEdge3D(c00, c01);
+      if (eE) drawEdge3D(c10, c11);
+      ctx.stroke();
+    }
+    void wallL;
+  }
+
+  // 3) Ground rings (dive telegraph & scorch hazards)
+  const drawGroundRing = (wx, wy, rad, fill, stroke, lw) => {
+    const cc = toCam(wx, wy, 1.5);
+    if (cc[1] < NEAR + 4 || cc[1] > MAX_DIST) return;
+    const sp = proj(cc), sc = FOCAL / cc[1];
+    const rxS = rad * sc, ryS = clamp(rad * sc * 0.34, 4, ch * 0.45);
+    if (sp[0] + rxS < 0 || sp[0] - rxS > cw) return;
+    if (fill) { ctx.fillStyle = fill; ell(sp[0], sp[1], rxS, ryS); ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ell(sp[0], sp[1], rxS, ryS); ctx.stroke(); }
+  };
+  for (const h of G.hazards) {
+    if (h.warn > 0) drawGroundRing(h.x, h.y, h.r, 'rgba(255,120,20,0.28)', 'rgba(255,210,70,0.85)', 2);
+    else drawGroundRing(h.x, h.y, h.r, 'rgba(255,95,20,0.45)', 'rgba(255,220,90,0.8)', 2.2);
+  }
+  if (D.flight && (D.flight.mode === 'telegraph' || D.flight.mode === 'dive')) {
+    const p = D.flight.mode === 'telegraph' ? clamp(D.flight.t / D.flight.dur, 0, 1) : 1;
+    drawGroundRing(D.flight.tx, D.flight.ty, 74, `rgba(255,40,18,${0.2 + p * 0.25})`, '#ff5828', 3);
+    drawGroundRing(D.flight.tx, D.flight.ty, 74 * p, 'rgba(255,130,30,0.35)', '#ffe88a', 2);
+  }
+
+  // 4) Collect & depth-sort all 3D billboards (back-to-front)
+  const objs = [];
+  const pushObj = (wx, wy, wz, kind, ref) => {
+    const c = toCam(wx, wy, wz);
+    if (c[1] < NEAR + 2 || c[1] > MAX_DIST + 80) return;
+    const sx = CX + (c[0] / c[1]) * FOCAL;
+    if (sx < -160 || sx > cw + 160) return;
+    const sy = HY - (c[2] / c[1]) * FOCAL;
+    objs.push({ d: c[1], sx, sy, sc: FOCAL / c[1], kind, ref });
+  };
+
+  if (M.braziers) for (const br of M.braziers) pushObj(br.x, br.y, 10, 'brazier', br);
+  for (const c of G.chests) pushObj(c.x, c.y, 0, 'chest', c);
+  for (const pk of G.pickups) pushObj(pk.x, pk.y, 16 + Math.sin(G.time * 4.5 + pk.phase) * 4, 'pickup', pk);
+  for (const s of D.segs) if (s.alive) pushObj(s.x, s.y, (s.z || 0) + (s.i === D.leader ? 22 : s.dr * 0.78), s.i === D.leader ? 'head' : 'seg', s);
+  for (const b of G.bullets) pushObj(b.x, b.y, b.z || 15, 'bullet', b);
+  for (const f of G.fireballs) pushObj(f.x, f.y, 18, 'fireball', f);
+  for (const p of G.parts) pushObj(p.x, p.y, p.z || 10, 'part', p);
+
+  objs.sort((a, b) => b.d - a.d);
+
+  const pal = D.paletteIdx || 0;
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i], sc = o.sc;
+    if (o.kind === 'brazier') {
+      const fl = 0.85 + 0.2 * Math.sin(G.time * 11 + o.ref.phase);
+      const gs = 46 * sc * fl;
+      ctx.drawImage(SPR.glowOrange, o.sx - gs * 0.5, o.sy - gs * 0.6, gs, gs);
+      ctx.fillStyle = '#362119'; ctx.fillRect(o.sx - 5 * sc, o.sy, 10 * sc, 10 * sc);
+    } else if (o.kind === 'chest') {
+      const c = o.ref;
+      const w = (c.locked ? 44 : 40) * sc, h = (c.locked ? 42 : 38) * sc;
+      if (c.locked) {
+        const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby;
+        const hasKey = P.keys && (P.keys[c.keyColor] || 0) > 0;
+        ctx.globalAlpha = hasKey ? 0.85 : 0.52;
+        ctx.drawImage(SPR[kc.glow] || SPR.glowRuby, o.sx - w * 0.78, o.sy - h * 1.12, w * 1.56, w * 1.56);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(SPR.metalChest[c.keyColor] || SPR.metalChest.ruby, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
+        if (sc > 0.25) {
+          ctx.textAlign = 'center'; ctx.font = `900 ${clamp(Math.round(11 * sc * 0.65), 10, 15)}px system-ui,sans-serif`;
+          ctx.fillStyle = hasKey ? '#fff4a8' : kc.hi;
+          ctx.fillText(hasKey ? '🔓 WALK UP TO OPEN (2×)' : `🔒 ${kc.name.toUpperCase()} VAULT`, o.sx, o.sy - h * 0.94);
+        }
+      } else {
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(SPR.glowGold, o.sx - w * 0.72, o.sy - h * 1.05, w * 1.44, w * 1.44);
+        ctx.globalAlpha = 1;
+        ctx.drawImage(SPR.chest, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
+        if (c.hp < c.max && sc > 0.2) hpBar(o.sx, o.sy - h, Math.min(64, 34 * sc), c.hp / c.max, '#ffd23a');
+      }
+    } else if (o.kind === 'pickup') {
+      const it = ITEMS[o.ref.id]; if (!it) continue;
+      const r = clamp(12 * sc, 5, 36);
+      ctx.drawImage(SPR[it.glow] || SPR.glowGold, o.sx - r * 2.1, o.sy - r * 2.1, r * 4.2, r * 4.2);
+      ctx.fillStyle = 'rgba(18,8,5,0.85)'; ctx.strokeStyle = it.col; ctx.lineWidth = clamp(2.0 * sc, 1.5, 4);
+      ctx.beginPath(); ctx.arc(o.sx, o.sy, r, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `${Math.max(11, Math.round(r * 1.32))}px system-ui,sans-serif`;
+      ctx.fillText(it.emoji, o.sx, o.sy + 1);
+      ctx.textBaseline = 'alphabetic';
+    } else if (o.kind === 'seg') {
+      const sg = o.ref;
+      const img = (sg.i % 2 === 1 && sg.dr > 13) ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col];
+      const sScale = (sg.dr / 28) * sc * 0.95;
+      const iw = 76 * sScale, ih = 84 * sScale;
+      ctx.drawImage(img, o.sx - iw * 0.5, o.sy - ih * 0.55, iw, ih);
+      if (sg.flash > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.8, sg.flash * 8)})`;
+        ell(o.sx, o.sy, sg.dr * sc * 0.85, sg.dr * sc * 0.76); ctx.fill();
+      }
+      if (sg.hp < sg.max && sc > 0.22) hpBar(o.sx, o.sy - ih * 0.58, Math.min(54, 28 * sc), sg.hp / sg.max, sg.hp / sg.max > 0.35 ? '#6bff6b' : '#ff6a4a');
+    } else if (o.kind === 'head') {
+      drawFPHead(o.sx, o.sy, sc * 0.95, D, o.ref);
+    } else if (o.kind === 'bullet') {
+      const gs = clamp((o.ref.r + 5) * 2.2 * sc, 6, 44);
+      ctx.drawImage(o.ref.crit ? SPR.glowCrit : SPR.glowBullet, o.sx - gs * 0.5, o.sy - gs * 0.5, gs, gs);
+    } else if (o.kind === 'fireball') {
+      const gs = clamp((o.ref.r + 8) * 2.4 * sc, 10, 74);
+      ctx.drawImage(SPR.glowFire, o.sx - gs * 0.5, o.sy - gs * 0.5, gs, gs);
+    } else if (o.kind === 'part') {
+      const sz = clamp(o.ref.size * sc * 1.1, 1.5, 14);
+      ctx.globalAlpha = clamp(o.ref.life / o.ref.max, 0, 1);
+      ctx.fillStyle = o.ref.col;
+      ctx.fillRect(o.sx - sz * 0.5, o.sy - sz * 0.5, sz, sz);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 5) Floating 3D combat/pickup texts in front of camera
+  if (G.texts.length) {
+    ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,4,0,0.85)';
+    for (const t of G.texts) {
+      const prog = 1 - t.life / t.max;
+      const cc = toCam(t.x, t.y, 26 + prog * 28);
+      if (cc[1] < NEAR + 6 || cc[1] > MAX_DIST) continue;
+      const sp = proj(cc);
+      if (sp[0] < -40 || sp[0] > cw + 40) continue;
+      const fsz = clamp(Math.round(t.size * (FOCAL / cc[1]) * 0.55), 11, 24);
+      ctx.font = `900 ${fsz}px system-ui,sans-serif`;
+      ctx.globalAlpha = clamp(t.life / t.max * 1.6, 0, 1);
+      ctx.strokeText(t.txt, sp[0], sp[1]);
+      ctx.fillStyle = t.col; ctx.fillText(t.txt, sp[0], sp[1]);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 6) 3D Auto-aim lock-on diamond + center crosshair
+  if (G.fp.target) {
+    const t = G.fp.target;
+    const cc = toCam(t.x, t.y, (t.z || 0) + (t.dr ? t.dr * 0.8 : 16));
+    if (cc[1] > NEAR + 4 && cc[1] < MAX_DIST + 80) {
+      const sp = proj(cc);
+      const sz = clamp(24 * (FOCAL / cc[1]), 14, 42);
+      ctx.strokeStyle = '#ffe566'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(sp[0], sp[1] - sz); ctx.lineTo(sp[0] + sz, sp[1]);
+      ctx.lineTo(sp[0], sp[1] + sz); ctx.lineTo(sp[0] - sz, sp[1]);
+      ctx.closePath(); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = 'rgba(255,245,215,0.72)'; ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(CX - 11, HY); ctx.lineTo(CX - 4, HY);
+  ctx.moveTo(CX + 4, HY); ctx.lineTo(CX + 11, HY);
+  ctx.moveTo(CX, HY - 11); ctx.lineTo(CX, HY - 4);
+  ctx.moveTo(CX, HY + 4); ctx.lineTo(CX, HY + 11);
+  ctx.stroke();
+  ctx.fillStyle = '#fff3b8'; ctx.fillRect(CX - 1.5, HY - 1.5, 3, 3);
+
+  // 7) First-Person Blaster Viewmodel (bottom-right aiming cleanly toward center crosshair!)
+  const rec = P.muzzle > 0 ? 15 : 0;
+  const gx = cw * 0.72 + Math.cos(G.fp.bob * 0.5) * (P.moving ? 6 : 0) + rec * 0.8;
+  const gy = ch * 0.89 + Math.abs(Math.sin(G.fp.bob * 0.5)) * (P.moving ? 8 : 0) + rec;
+  const barrelCol = st.chainLightning > 0 ? '#7ae8ff' : st.burnDps > 0 ? '#ff9632' : st.slowPct > 0 ? '#a8f0ff' : '#9ed4ff';
+  ctx.save(); ctx.translate(gx, gy); ctx.rotate(0.46);
+  if (P.muzzle > 0) ctx.drawImage(SPR.glowBullet, -138, -46, 90, 90);
+  // Weapon chassis pointing up-left toward reticle
+  ctx.fillStyle = '#1f2330'; ctx.strokeStyle = '#0d0f17'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-98, -18); ctx.lineTo(52, -24); ctx.lineTo(64, 34); ctx.lineTo(-82, 22); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Barrel tip
+  ctx.fillStyle = '#3a4259'; ctx.fillRect(-108, -12, 16, 20); ctx.strokeRect(-108, -12, 16, 20);
+  // Elemental energy rail
+  ctx.fillStyle = barrelCol; ctx.fillRect(-86, -10, 120, 9);
+  ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.48; ctx.fillRect(-82, -8, 104, 3); ctx.globalAlpha = 1;
+  // Cyan stickman gloved hand gripping blaster
+  ctx.fillStyle = '#2596ff'; ctx.strokeStyle = '#0f3c96'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(24, 24, 34, 24, -0.2, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8fe2ff'; ctx.beginPath(); ctx.ellipse(16, 15, 14, 8, -0.2, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  // Subtle Eagle-Eye purple visor corner brackets
+  ctx.strokeStyle = 'rgba(213,140,255,0.45)'; ctx.lineWidth = 2.5;
+  const m = 10, ln = 26;
+  ctx.beginPath();
+  ctx.moveTo(m, m + ln); ctx.lineTo(m, m); ctx.lineTo(m + ln, m);
+  ctx.moveTo(cw - m - ln, m); ctx.lineTo(cw - m, m); ctx.lineTo(cw - m, m + ln);
+  ctx.moveTo(m, ch - m - ln); ctx.lineTo(m, ch - m); ctx.lineTo(m + ln, ch - m);
+  ctx.moveTo(cw - m - ln, ch - m); ctx.lineTo(cw - m, ch - m); ctx.lineTo(cw - m, ch - m - ln);
+  ctx.stroke();
+}
+
 function drawOverlay() {
   if (G.state === 'title') return;
   const D = G.dragon, P = G.player;
-  const toScr = (x, y) => ({ x: (x + SKX * y - G.cam.x) * zoom + cw / 2, y: (SKY * y - G.cam.y) * zoom + ch / 2 });
-  const arrow = (x, y, col) => {
-    const p = toScr(x, y), m = 34;
-    if (p.x > m && p.x < cw - m && p.y > m + 20 && p.y < ch - m) return;
-    const cx = cw / 2, cy = ch / 2, dx = p.x - cx, dy = p.y - cy;
-    const k = Math.min((cw / 2 - m) / (Math.abs(dx) || 1), (ch / 2 - m) / (Math.abs(dy) || 1));
-    const ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx);
-    ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
-    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
-  };
-  if (G.state === 'playing' || G.state === 'upgrade') {
-    const h = D.segs[D.leader]; if (h && h.alive) arrow(h.x, h.y, D.flight.mode !== 'ground' ? '#ff9d2a' : '#ff3a22');
-    let bc = null, bd = 1e9; for (const c of G.chests) { const d = hyp(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; bc = c; } }
-    if (bc) arrow(bc.x, bc.y, '#ffd23a');
+  if (!G.fp.active) {
+    const toScr = (x, y) => ({ x: (x + SKX * y - G.cam.x) * zoom + cw / 2, y: (SKY * y - G.cam.y) * zoom + ch / 2 });
+    const arrow = (x, y, col) => {
+      const p = toScr(x, y), m = 34;
+      if (p.x > m && p.x < cw - m && p.y > m + 20 && p.y < ch - m) return;
+      const cx = cw / 2, cy = ch / 2, dx = p.x - cx, dy = p.y - cy;
+      const k = Math.min((cw / 2 - m) / (Math.abs(dx) || 1), (ch / 2 - m) / (Math.abs(dy) || 1));
+      const ax = cx + dx * k, ay = cy + dy * k, a = Math.atan2(dy, dx);
+      ctx.save(); ctx.translate(ax, ay); ctx.rotate(a);
+      ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-8, -10); ctx.lineTo(-3, 0); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    };
+    if (G.state === 'playing' || G.state === 'upgrade') {
+      const h = D.segs[D.leader]; if (h && h.alive) arrow(h.x, h.y, D.flight.mode !== 'ground' ? '#ff9d2a' : '#ff3a22');
+      let bc = null, bd = 1e9; for (const c of G.chests) { const d = hyp(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; bc = c; } }
+      if (bc) arrow(bc.x, bc.y, bc.locked ? KEY_COLORS[bc.keyColor].col : '#ffd23a');
+    }
+  } else if (G.state === 'playing') {
+    // In First-Person mode, alert if dragon head is closing in behind you!
+    const h = D.segs[D.leader];
+    if (h && h.alive) {
+      const dx = h.x - P.x, dy = h.y - P.y, dist = hyp(dx, dy);
+      const fwd = dx * Math.cos(G.fp.yaw) + dy * Math.sin(G.fp.yaw);
+      if (dist < 260 && fwd < 0) {
+        const pulse = 0.65 + 0.35 * Math.sin(G.time * 16);
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = 'rgba(180,22,12,0.88)';
+        ctx.fillRect(cw * 0.5 - 108, ch - 52, 216, 26);
+        ctx.strokeStyle = '#ff9966'; ctx.lineWidth = 1.6;
+        ctx.strokeRect(cw * 0.5 - 108, ch - 52, 216, 26);
+        ctx.textAlign = 'center'; ctx.font = '900 13px system-ui,sans-serif';
+        ctx.fillStyle = '#fff2c8';
+        ctx.fillText('⚠ DRAGON RIGHT BEHIND YOU!', cw * 0.5, ch - 34);
+        ctx.globalAlpha = 1;
+      }
+    }
   }
   const mm = G.R.mini, mw = Math.min(170, cw * 0.26), sc = mw / mm.width, mh = mm.height * sc;
   const mx = cw - mw - 12, my = 56;
   ctx.globalAlpha = 0.92; ctx.drawImage(mm, mx, my, mw, mh); ctx.globalAlpha = 1;
   const mp = (x, y) => [mx + ((x - MARGIN) / T) * 3 * sc, my + ((y - MARGIN) / T) * 3 * sc];
-  ctx.fillStyle = '#ffd23a';
-  for (const c of G.chests) { const [x, y] = mp(c.x, c.y); ctx.fillRect(x - 1.5, y - 1.5, 3.5, 3.5); }
-  ctx.fillStyle = '#6bff95';
-  for (const pk of G.pickups) { const [x, y] = mp(pk.x, pk.y); ctx.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  for (const c of G.chests) {
+    const [x, y] = mp(c.x, c.y);
+    ctx.fillStyle = c.locked ? KEY_COLORS[c.keyColor].col : '#ffd23a';
+    const z = c.locked ? 4.5 : 3.5;
+    ctx.fillRect(x - z / 2, y - z / 2, z, z);
+  }
+  for (const pk of G.pickups) {
+    const it = ITEMS[pk.id]; if (!it) continue;
+    const [x, y] = mp(pk.x, pk.y);
+    ctx.fillStyle = it.col || '#6bff95';
+    const z = (it.slot === 'key' || it.slot === 'view') ? 4.2 : 3;
+    ctx.fillRect(x - z / 2, y - z / 2, z, z);
+  }
   for (const s of D.segs) if (s.alive) {
     const [x, y] = mp(s.x, s.y);
     ctx.fillStyle = s.i === D.leader ? (D.flight.mode !== 'ground' ? '#fff066' : '#ff2a10') : '#ff6a3a';
     const z = s.i === D.leader ? 4.8 : 2.5; ctx.fillRect(x - z / 2, y - z / 2, z, z);
   }
-  { const [x, y] = mp(P.x, P.y); ctx.fillStyle = '#6fd0ff'; ctx.fillRect(x - 3, y - 3, 6, 6); }
+  {
+    const [x, y] = mp(P.x, P.y);
+    if (G.fp.active) {
+      // Draw crisp cyan FOV vision cone on minimap in First-Person mode!
+      ctx.fillStyle = 'rgba(130,235,255,0.34)';
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.arc(x, y, 22, G.fp.yaw - 0.55, G.fp.yaw + 0.55);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#6fd0ff'; ctx.fillRect(x - 3, y - 3, 6, 6);
+  }
 
   if (input.joy) {
     const j = input.joy;
@@ -2564,16 +3357,21 @@ let lastFlashStr = '0';
 function render() {
   const k = dpr * zoom;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawBackground();
-  if (!G.M) return;
   const sh = G.shake, ox = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0, oy = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0;
-  const camX = G.cam.x + ox, camY = G.cam.y + oy;
-  const halfW = cw / (2 * zoom), halfH = ch / (2 * zoom);
-  viewL = camX - halfW; viewR = camX + halfW; viewT = camY - halfH; viewB = camY + halfH;
-  ctx.setTransform(k, 0, 0, k, (dpr * cw) / 2 - camX * k, (dpr * ch) / 2 - camY * k);
-  drawWorld();
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawOverlay();
+  if (G.fp.active && G.state !== 'title' && G.M) {
+    renderFirstPerson(ox, oy);
+    drawOverlay();
+  } else {
+    drawBackground();
+    if (!G.M) return;
+    const camX = G.cam.x + ox, camY = G.cam.y + oy;
+    const halfW = cw / (2 * zoom), halfH = ch / (2 * zoom);
+    viewL = camX - halfW; viewR = camX + halfW; viewT = camY - halfH; viewB = camY + halfH;
+    ctx.setTransform(k, 0, 0, k, (dpr * cw) / 2 - camX * k, (dpr * ch) / 2 - camY * k);
+    drawWorld();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawOverlay();
+  }
   const fl = $('flash');
   const fs = G.flash > 0.01 ? String(Math.round(Math.min(1, G.flash) * 50) / 50) : '0';
   if (fs !== lastFlashStr) {
@@ -2592,6 +3390,7 @@ function bindInput() {
     if (k === ' ' || k === 'shift') triggerDash();
     if (k === 'q') usePotion();
     if (k === 'e') useActiveItem();
+    if (k === 'v' && G.state === 'playing' && G.fp.active) toggleFirstPerson(false);
     if (k === 'm') toggleMute();
     if (k === 'p' || k === 'escape') togglePause();
     if (G.state === 'upgrade' && (k === '1' || k === '2')) pickUpgrade(+k - 1);
@@ -2646,6 +3445,7 @@ function bindInput() {
   bindAct('dashbtn', triggerDash);
   bindAct('potionbtn', usePotion);
   bindAct('itembtn', useActiveItem);
+  bindAct('fpbadge', () => { if (G.fp.active) toggleFirstPerson(false); });
   const bn = $('diff-normal'), bh = $('diff-hard');
   if (bn) bn.addEventListener('click', () => setDifficulty('normal'));
   if (bh) bh.addEventListener('click', () => setDifficulty('hard'));

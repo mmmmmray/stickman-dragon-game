@@ -151,6 +151,15 @@
     padding: 2px 6px; font-size: 15px; line-height: 20px;
     pointer-events: auto; cursor: default;
   }
+  .chip.tier-rare {
+    border-color: rgba(90, 210, 255, 0.68);
+    background: rgba(12, 26, 46, 0.88);
+  }
+  .chip.tier-mythic {
+    border-color: #ffd84a;
+    background: linear-gradient(135deg, rgba(78, 22, 118, 0.92), rgba(40, 10, 62, 0.94));
+    box-shadow: 0 0 10px rgba(210, 115, 255, 0.52);
+  }
   .chip b { font-size: 11px; color: var(--gold); margin-left: 2px; }
 
   #actions {
@@ -316,6 +325,47 @@
     border-color: #fff5b8;
     box-shadow: 0 12px 0 #7a340e, 0 22px 42px rgba(255, 130, 30, 0.35), inset 0 1px 0 rgba(255, 250, 210, 0.5);
   }
+  .card .tier {
+    display: table; margin: 0 auto 10px; padding: 2px 10px; border-radius: 999px;
+    font-size: 10px; font-weight: 900; letter-spacing: 0.9px; text-transform: uppercase;
+    background: rgba(255, 205, 115, 0.14); border: 1px solid rgba(255, 205, 115, 0.38); color: #ffd996;
+  }
+  .card.tier-rare {
+    border-color: #55d4ff;
+    background: linear-gradient(170deg, #163b60 0%, #0d1d38 60%, #091124 100%);
+    box-shadow: 0 9px 0 #0e385c, 0 18px 38px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(160, 235, 255, 0.4);
+  }
+  .card.tier-rare:hover, .card.tier-rare:focus {
+    border-color: #c2f4ff;
+    box-shadow: 0 12px 0 #144a75, 0 22px 42px rgba(70, 200, 255, 0.38), inset 0 1px 0 rgba(210, 248, 255, 0.6);
+  }
+  .card.tier-rare .tier {
+    background: rgba(70, 205, 255, 0.18); border-color: rgba(115, 225, 255, 0.65); color: #9cf0ff;
+  }
+  .card.tier-rare .em {
+    background: radial-gradient(circle at 35% 30%, rgba(100, 220, 255, 0.32), rgba(8, 22, 46, 0.6));
+    border-color: rgba(110, 225, 255, 0.55);
+  }
+  .card.tier-mythic {
+    border-color: #ffe052;
+    background: linear-gradient(165deg, #561882 0%, #2a0a4a 55%, #160628 100%);
+    box-shadow: 0 9px 0 #4a126e, 0 18px 42px rgba(190, 75, 255, 0.45), inset 0 1px 0 rgba(255, 238, 165, 0.55);
+  }
+  .card.tier-mythic:hover, .card.tier-mythic:focus {
+    border-color: #fff6b8;
+    box-shadow: 0 12px 0 #621a92, 0 24px 48px rgba(220, 110, 255, 0.58), inset 0 1px 0 rgba(255, 248, 200, 0.75);
+  }
+  .card.tier-mythic .tier {
+    background: linear-gradient(90deg, rgba(255, 212, 65, 0.28), rgba(215, 115, 255, 0.34));
+    border-color: #ffe05a; color: #fff099;
+    box-shadow: 0 0 12px rgba(255, 210, 75, 0.35);
+  }
+  .card.tier-mythic .em {
+    background: radial-gradient(circle at 35% 30%, rgba(255, 220, 95, 0.42), rgba(52, 12, 84, 0.68));
+    border-color: #ffd854;
+    box-shadow: inset 0 2px 8px rgba(0,0,0,0.5), 0 0 22px rgba(225, 125, 255, 0.5);
+  }
+  .card.tier-mythic .nm { color: #fff08c; }
   .card .em {
     font-size: clamp(36px, 7.5vw, 58px); display: inline-flex;
     align-items: center; justify-content: center;
@@ -384,7 +434,7 @@
   <div class="panel-box">
     <h1>🐉 DRAGON RUN</h1>
     <p>Run shifting volcanic pathways above molten magma while escalating winged dragons hunt you down.</p>
-    <p>Hunt <b>🔑 colored keys</b> for <b>armored vaults (2× Relics!)</b>, discover <b>11 wild Anomaly Twists</b> across levels (1st-Person, Bullet-Time, Eclipse, Drone Strikes, Titan, Dragon-Rider, Soul-Swap &amp; more!), and <b>Dash</b> across collapsing bridges!</p>
+    <p>Hunt <b>🔑 colored keys</b> for <b>colored vaults (Top 20% Mythic 2× Relics!)</b>, discover <b>11 wild Anomaly Twists</b> across levels (1st-Person, Bullet-Time, Eclipse, Drone Strikes, Titan, Dragon-Rider, Soul-Swap &amp; more!), and <b>Dash</b> across collapsing bridges!</p>
     <div class="diff-row" role="group" aria-label="Difficulty">
       <button class="diff-btn active" id="diff-normal" data-diff="normal">🔥 Normal</button>
       <button class="diff-btn" id="diff-hard" data-diff="hard">💀 Hard</button>

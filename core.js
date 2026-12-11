@@ -535,7 +535,7 @@ const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
   chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], parts: [], texts: [], arcs: [], rings: [], embers: [],
-  opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], offers: null, shake: 0, flash: 0,
+  opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], offers: null, shake: 0, flash: 0,
   cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
   fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null },
@@ -601,6 +601,7 @@ function newGame(isPreview, carryOver) {
   const prevP = carryOver ? G.player : null;
   const prevPicks = carryOver ? G.picks : null;
   const prevDeck = carryOver ? G.deck : null;
+  const prevVaultDeck = carryOver ? G.vaultDeck : null;
 
   const seed = ((Math.random() * 2147483647) | 0) ^ (Date.now() & 0xffff);
   const M = genMap(seed, lcfg.colsBonus, lcfg.rowsBonus, lcfg), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
@@ -644,7 +645,7 @@ function newGame(isPreview, carryOver) {
   G.time = 0; G.chests = []; G.pickups = []; G.bullets = []; G.fireballs = []; G.hazards = [];
   G.parts = []; G.texts = []; G.arcs = []; G.rings = [];
   G.opened = carryOver ? G.opened : 0; G.pending = 0; G.pendingQueue = [];
-  G.picks = prevPicks || {}; G.deck = prevDeck || []; G.offers = null; G.shake = 0; G.flash = 0;
+  G.picks = prevPicks || {}; G.deck = prevDeck || []; G.vaultDeck = prevVaultDeck || []; G.offers = null; G.shake = 0; G.flash = 0;
   G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5;
   G.chestTimer = 17; G.pickupTimer = 11; G.segDropCounter = 0; G.farTimer = 0; G.won = false;
   G.fp = { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null };
@@ -815,7 +816,7 @@ function unlockMetalChest(ch) {
   G.farTimer += 4.5;
   renderKeyRing();
   burst(ch.x, ch.y, 20, 48, [kc.col, kc.hi, '#ffffff', '#ffe066'], 260, 1.0, 4.0, 300, true);
-  addText(ch.x, ch.y, `🔐 ${kc.name.toUpperCase()} VAULT! 2× RELIC`, kc.col, 19);
+  addText(ch.x, ch.y, `👑 ${kc.name.toUpperCase()} VAULT! MYTHIC 2× RELIC`, kc.col, 19);
   G.rings.push({ x: ch.x, y: ch.y, r: 10, max: 110, life: 0.52, maxLife: 0.52, col: ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132' });
   shake(7); sfx('unlock');
   // Guaranteed bonus potion or tactical item drop from armored vault!
@@ -2476,30 +2477,51 @@ function nextLevel() {
   }
   newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true);
 }
-function drawCard() {
-  const n = getUpgrades().length;
-  if (!G.deck.length) { G.deck = []; for (let i = 0; i < n; i++) G.deck.push(i); for (let i = n - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = G.deck[i]; G.deck[i] = G.deck[j]; G.deck[j] = t; } }
-  return G.deck.pop();
+function drawCard(isVault) {
+  const ups = getUpgrades();
+  const deckKey = isVault ? 'vaultDeck' : 'deck';
+  let deck = G[deckKey];
+  if (!deck || !deck.length) {
+    deck = [];
+    for (let i = 0; i < ups.length; i++) {
+      const isMythic = ups[i].tier === 'mythic';
+      if (isVault ? isMythic : !isMythic) deck.push(i);
+    }
+    if (!deck.length) for (let i = 0; i < ups.length; i++) deck.push(i);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = (Math.random() * (i + 1)) | 0;
+      const t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+    }
+    G[deckKey] = deck;
+  }
+  return deck.pop();
+}
+function tierLabel(tier) {
+  if (tier === 'mythic') return '👑 MYTHIC · TOP 20%';
+  if (tier === 'rare') return '★ RARE';
+  return 'COMMON';
 }
 function showUpgrade() {
   const ups = getUpgrades();
-  const a = drawCard(); let b = drawCard();
-  if (b === a) { const alt = drawCard(); G.deck.unshift(b); b = alt; }
-  G.offers = [a, b];
   const mult = G.pendingQueue.length ? G.pendingQueue[0] : 1;
+  const isVault = mult > 1;
+  const a = drawCard(isVault); let b = drawCard(isVault);
+  if (b === a) { const alt = drawCard(isVault); G[isVault ? 'vaultDeck' : 'deck'].unshift(b); b = alt; }
+  G.offers = [a, b];
   const ut = $('upTitle'), us = $('upSub');
-  if (ut) ut.textContent = mult > 1 ? '🔐 Armored Vault Unlocked!' : '🧰 Treasure Found!';
-  if (us) us.textContent = mult > 1 ? 'Choose one relic — 2× POWER BONUS!' : 'Choose one relic upgrade';
+  if (ut) ut.textContent = isVault ? '🔐 Colored Vault Unlocked!' : '🧰 Treasure Found!';
+  if (us) us.textContent = isVault ? 'Top 20% MYTHIC Relics — 2× POWER BONUS!' : 'Choose one relic upgrade (Common & Rare)';
   const box = $('cards'); box.innerHTML = '';
   G.offers.forEach((ui, i) => {
-    const u = ups[ui], have = G.picks[u.id] || 0;
+    const u = ups[ui], have = G.picks[u.id] || 0, tier = u.tier || 'common';
     const el = document.createElement('button');
-    el.className = 'card';
-    el.innerHTML = `<span class="em"></span><span class="nm"></span><span class="ds"></span><span class="lv"></span><span class="ky">KEY ${i + 1}</span>`;
+    el.className = `card tier-${tier}`;
+    el.innerHTML = `<span class="tier"></span><span class="em"></span><span class="nm"></span><span class="ds"></span><span class="lv"></span><span class="ky">KEY ${i + 1}</span>`;
+    el.querySelector('.tier').textContent = tierLabel(tier);
     el.querySelector('.em').textContent = u.emoji;
-    el.querySelector('.nm').textContent = (mult > 1 ? '2× ' : '') + u.name;
+    el.querySelector('.nm').textContent = (isVault ? '2× ' : '') + u.name;
     el.querySelector('.ds').textContent = u.desc;
-    el.querySelector('.lv').textContent = mult > 1 ? `Vault Bonus: Applies TWICE!` : (have ? `Stacked ×${have}` : 'New Relic');
+    el.querySelector('.lv').textContent = isVault ? `Vault Bonus: Applies TWICE!` : (have ? `Stacked ×${have}` : 'New Relic');
     el.addEventListener('click', () => pickUpgrade(i));
     box.appendChild(el);
   });
@@ -2521,7 +2543,7 @@ function pickUpgrade(i) {
   const mult = G.pendingQueue.length ? G.pendingQueue.shift() : 1;
   for (let k = 0; k < mult; k++) applyUpgrade(up);
   G.pending = Math.max(0, G.pending - 1); sfx('pick');
-  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, '#ffe066', mult > 1 ? 18 : 16);
+  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, up.tier === 'mythic' ? '#f3b8ff' : '#ffe066', mult > 1 ? 18 : 16);
   G.offers = null; G.player.invul = Math.max(G.player.invul, 0.8);
   if (G.pending > 0) { showUpgrade(); return; }
   G.state = 'playing'; showScreen(null); updateHUD(true);
@@ -2531,7 +2553,9 @@ function renderUpgradeChips() {
   const ups = getUpgrades();
   for (const id in G.picks) {
     const u = ups.find((x) => x.id === id); if (!u) continue;
-    const el = document.createElement('div'); el.className = 'chip'; el.title = u.name + ' — ' + u.desc;
+    const el = document.createElement('div');
+    el.className = `chip tier-${u.tier || 'common'}`;
+    el.title = `[${(u.tier || 'common').toUpperCase()}] ${u.name} — ${u.desc}`;
     el.textContent = u.emoji; const b = document.createElement('b'); b.textContent = '×' + G.picks[id]; el.appendChild(b);
     box.appendChild(el);
   }

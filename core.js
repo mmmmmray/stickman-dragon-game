@@ -949,7 +949,7 @@ function triggerAnomaly(id) {
   if (k === 'mirror') {
     fx.mirrorT = 12;
     sfx('fp');
-    banner('🪞 MIRROR DIMENSION! (12s — FLIPPED WORLD · 2× DAMAGE!)', 2.4);
+    banner('🪞 MIRROR DIMENSION! (12s — REVERSED CONTROLS · 2× DAMAGE!)', 2.4);
     G.rings.push({ x: P.x, y: P.y, r: 8, max: 120, life: 0.45, maxLife: 0.45, col: '215,140,255' });
     return true;
   }
@@ -2222,7 +2222,11 @@ function inputVector() {
   if (k.a || k.arrowleft) ix -= 1; if (k.d || k.arrowright) ix += 1;
   if (k.w || k.arrowup) iy -= 1; if (k.s || k.arrowdown) iy += 1;
   if (input.joy) { ix += input.joy.vx; iy += input.joy.vy; }
-  if (G.fx && G.fx.mirrorT > 0 && !G.fp.active && !G.fx.drone.active) ix = -ix;
+  if (G.fx && G.fx.mirrorT > 0 && !G.fx.drone.active) {
+    // Iso canvas is horizontally mirrored (-x), so keeping ix reverses visual L/R while -iy reverses visual U/D; FP flips both!
+    if (G.fp.active) { ix = -ix; iy = -iy; }
+    else { iy = -iy; }
+  }
   const l = hyp(ix, iy); if (l > 1) { ix /= l; iy /= l; }
   return [ix, iy];
 }
@@ -2660,7 +2664,7 @@ function updateHUD(force) {
     else if (fx.eclipseT > 0) txt = `🔦 VOLCANIC ECLIPSE · ${Math.ceil(fx.eclipseT)}s`;
     else if (fx.chronoT > 0) txt = `⏳ BULLET-TIME · ${Math.ceil(fx.chronoT)}s`;
     else if (fx.titanT > 0) txt = `🦖 TITAN MODE · ${Math.ceil(fx.titanT)}s`;
-    else if (fx.mirrorT > 0) txt = `🪞 MIRROR RIFT (2× DMG) · ${Math.ceil(fx.mirrorT)}s`;
+    else if (fx.mirrorT > 0) txt = `🪞 MIRROR (REVERSED · 2× DMG) · ${Math.ceil(fx.mirrorT)}s`;
     else if (fx.grappleT > 0) txt = `🪝 LAVA GRAPPLE · ${Math.ceil(fx.grappleT)}s [SPACE]`;
     else if (fx.clone) txt = `👥 SHADOW CLONE · ${Math.ceil(fx.clone.life)}s`;
     fxb.classList.toggle('on', !!txt);

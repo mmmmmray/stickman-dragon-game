@@ -1114,27 +1114,58 @@ function triggerJump() {
   const slot = P.jumpCd.findIndex((c) => c <= 0);
   if (slot < 0) return false;
   P.jumpCd[slot] = JUMP_CD;
-  P.vz = 340;
-  if (P.z < 1) P.z = 2;
+  P.airJumps = (P.z > 1 ? (P.airJumps || 1) : 0) + 1;
+  P.vz = 360;
+  if (P.z < 2) P.z = 3;
+  const left = P.jumpCd.filter((c) => c <= 0).length;
   sfx('jump');
-  addCombo('jump', 12);
+  addCombo('jump', 14);
   addDashTrail(P.x, P.y, P.z, '#9cf4ff');
-  burst(P.x, P.y, P.z + 4, 14, ['#9cf4ff', '#ffffff', '#38b8ff'], 145, 0.35, 2.6, 200, true);
-  G.rings.push({ x: P.x, y: P.y, r: 4, max: 34, life: 0.24, maxLife: 0.24, col: '140,245,255' });
-  addText(P.x, P.y - 34, '🦘 JUMP!', '#9cf4ff', 14);
+  burst(P.x, P.y, P.z + 4, 16, ['#9cf4ff', '#ffffff', '#38b8ff'], 155, 0.36, 2.8, 200, true);
+  G.rings.push({ x: P.x, y: P.y, r: 4, max: 38, life: 0.26, maxLife: 0.26, col: '140,245,255' });
+  const lbl = P.airJumps >= 3 ? '🦘 TRIPLE JUMP!' : P.airJumps === 2 ? `🦘 DOUBLE JUMP! (${left})` : `🦘 JUMP! (${left})`;
+  addText(P.x, P.y - 34, lbl, P.airJumps >= 3 ? '#ffe066' : '#9cf4ff', P.airJumps >= 2 ? 16 : 14);
   updateHUD(true);
   return true;
 }
 function updateJump(dt) {
-  const P = G.player; if (!P) return;
+  const P = G.player, M = G.M; if (!P || !M) return;
   for (let i = 0; i < P.jumpCd.length; i++) if (P.jumpCd[i] > 0) P.jumpCd[i] = Math.max(0, P.jumpCd[i] - dt);
   if (P.z > 0 || P.vz > 0) {
     P.z += P.vz * dt;
-    P.vz -= 860 * dt;
-    if (Math.random() < 0.65) addDashTrail(P.x, P.y, P.z, '#9cf4ff');
+    P.vz -= 820 * dt;
+    if (Math.random() < 0.7) addDashTrail(P.x, P.y, P.z, '#9cf4ff');
     if (P.z <= 0) {
-      P.z = 0; P.vz = 0;
-      burst(P.x, P.y, 2, 8, ['#d8c4a8', '#7cf4ff'], 90, 0.26, 2.2, 180, false);
+      P.z = 0; P.vz = 0; P.airJumps = 0;
+      const fx = G.fx;
+      const exempt = fx && (fx.riderT > 0 || fx.swap.active || fx.drone.active);
+      if (!exempt && !circleWalkable(M, P.x, P.y, PR, false)) {
+        // Forgiving ledge-grab: snap onto nearby solid stone within 24px!
+        let grabbed = false;
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
+        for (const r of [10, 18, 24]) {
+          for (const [dx, dy] of dirs) {
+            const tx = P.x + dx * r, ty = P.y + dy * r;
+            if (circleWalkable(M, tx, ty, PR, false)) {
+              P.x = tx; P.y = ty; grabbed = true;
+              addText(P.x, P.y - 32, '🦘 LEDGE LAND!', '#8cf5ff', 14);
+              break;
+            }
+          }
+          if (grabbed) break;
+        }
+        if (!grabbed) {
+          // Landed directly in molten lava chasm -> sear & vault safely back onto nearest stone junction
+          const sx = P.x, sy = P.y;
+          const nn = nearestNode(M, P.x, P.y);
+          P.x = nodeX(M, nn); P.y = nodeY(M, nn);
+          hurtPlayer(Math.round(20 * curLvl().dmgMult));
+          burst(sx, sy, 6, 24, ['#ff6014', '#ffe066', '#ff2800'], 200, 0.58, 3.4, 220, true);
+          addText(P.x, P.y - 38, '🌋 FELL IN LAVA!', '#ff8c3a', 17);
+          return;
+        }
+      }
+      burst(P.x, P.y, 2, 10, ['#d8c4a8', '#7cf4ff'], 95, 0.28, 2.4, 180, false);
     }
   }
 }
@@ -2636,8 +2667,8 @@ function movePlayer(dt) {
   const P = G.player, st = G.stats, M = G.M, fx = G.fx;
   if (fx && (fx.riderT > 0 || fx.drone.active)) { P.moving = false; return; }
   const dashing = P.dashT > 0;
-  const airborne = (P.z || 0) > 6;
-  const highJump = (P.z || 0) > 16;
+  const airborne = (P.z || 0) > 2;
+  const highJump = (P.z || 0) > 14;
   let ix, iy;
   if (fx && fx.swap.active) {
     // During Soul-Swap, the blue stickman safely auto-kites away from the dragon head!
@@ -2655,7 +2686,7 @@ function movePlayer(dt) {
   } else {
     [ix, iy] = inputVector();
   }
-  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1) * (airborne ? 1.12 : 1);
+  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1) * (airborne ? 1.45 : 1);
   const sp = st.moveSpeed * boost;
   const dx = ix * sp * dt, dy = iy * sp * dt;
   P.moving = hyp(ix, iy) > 0.1;
@@ -2678,8 +2709,14 @@ function movePlayer(dt) {
       G.parts.push({ x: P.x + rnd(-4, 4), y: P.y + rnd(-2, 2), z: 2, vx: -ix * 18 + rnd(-8, 8), vy: -iy * 12 + rnd(-6, 6), vz: rnd(12, 26), life: 0.32, max: 0.32, col: '#b8947a', size: fx && fx.titanT > 0 ? 4.5 : 2.6, grav: 40, glow: false });
     }
   }
+  // While airborne from Jump [J], soar freely across open lava voids between ANY pathways on the map!
+  if (airborne) {
+    P.x = clamp(P.x + dx, MARGIN + PR, M.W - MARGIN - PR);
+    P.y = clamp(P.y + dy, MARGIN + PR, M.H - MARGIN - PR);
+    return;
+  }
   const ox = P.x, oy = P.y;
-  const gapPass = dashing || airborne;
+  const gapPass = dashing;
   const ignoreObs = dashing || highJump || (fx && fx.titanT > 0);
   const tryAxis = (ax, amt) => {
     if (!amt) return true;
@@ -3070,6 +3107,7 @@ function updateHUD(force) {
       }
     }
     if (jb) jb.classList.toggle('empty', readyCnt === 0);
+    setTxt($('jumpcnt'), String(readyCnt));
   }
 }
 function applyGraphicsSetting() {
@@ -3880,11 +3918,14 @@ function drawPlayer(P) {
     const dashFrac = P.dashCd <= 0 ? 1 : clamp(1 - P.dashCd / cdMax, 0, 1);
     const shScale = clamp(1 - (P.z || 0) / 140, 0.45, 1);
     const ch = CHARACTERS[P.charId];
-    ctx.strokeStyle = (fx && fx.grappleT > 0)
-      ? (dashFrac >= 1 ? 'rgba(65,255,235,0.85)' : 'rgba(65,220,255,0.38)')
-      : (ch && ch.tint ? ch.tint : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)'));
-    ctx.lineWidth = (fx && fx.grappleT > 0) ? 2.6 : 2;
-    ctx.beginPath(); ctx.ellipse(sx, gy + 1, (titan ? 26 : 14) * shScale, (titan ? 13 : 7.5) * shScale, 0, -PI / 2, -PI / 2 + TAU * dashFrac); ctx.stroke();
+    const onSafe = (P.z || 0) <= 2 || walkable(G.M, P.x, P.y, false);
+    ctx.strokeStyle = (P.z || 0) > 2
+      ? (onSafe ? 'rgba(95,255,215,0.92)' : 'rgba(255,88,42,0.92)')
+      : ((fx && fx.grappleT > 0)
+        ? (dashFrac >= 1 ? 'rgba(65,255,235,0.85)' : 'rgba(65,220,255,0.38)')
+        : (ch && ch.tint ? ch.tint : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)')));
+    ctx.lineWidth = (P.z || 0) > 2 ? 2.6 : ((fx && fx.grappleT > 0) ? 2.6 : 2);
+    ctx.beginPath(); ctx.ellipse(sx, gy + 1, (titan ? 26 : 14) * shScale, (titan ? 13 : 7.5) * shScale, 0, -PI / 2, -PI / 2 + TAU * ((P.z || 0) > 2 ? 1 : dashFrac)); ctx.stroke();
 
     drawShadow(sx, gy, (titan ? 22 : 10.5) * shScale, (titan ? 11 : 5.2) * shScale, 0.38 * shScale);
   } else {

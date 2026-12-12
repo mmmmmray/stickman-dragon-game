@@ -143,24 +143,35 @@
 
   #upgrades {
     position: absolute; left: 12px; top: 56px;
-    display: flex; flex-wrap: wrap; gap: 5px; width: min(310px, 44vw);
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+    max-width: min(330px, 52vw);
+  }
+  #upgrades.expanded {
+    flex-wrap: wrap; max-width: min(360px, 72vw);
+    padding: 6px; border-radius: 12px;
+    background: rgba(16, 6, 4, 0.92); border: 1px solid rgba(255, 208, 120, 0.4);
   }
   .chip {
     position: relative; background: rgba(24, 10, 6, 0.86);
-    border: 1px solid rgba(255, 208, 120, 0.34); border-radius: 10px;
-    padding: 2px 6px; font-size: 15px; line-height: 20px;
-    pointer-events: auto; cursor: default;
+    border: 1px solid rgba(255, 208, 120, 0.34); border-radius: 9px;
+    padding: 1px 5px; font-size: 13.5px; line-height: 19px;
+    pointer-events: auto; cursor: default; white-space: nowrap;
   }
   .chip.tier-rare {
-    border-color: rgba(90, 210, 255, 0.68);
-    background: rgba(12, 26, 46, 0.88);
+    border-color: rgba(90, 210, 255, 0.72);
+    background: rgba(12, 26, 46, 0.9);
   }
   .chip.tier-mythic {
     border-color: #ffd84a;
-    background: linear-gradient(135deg, rgba(78, 22, 118, 0.92), rgba(40, 10, 62, 0.94));
-    box-shadow: 0 0 10px rgba(210, 115, 255, 0.52);
+    background: rgba(66, 18, 102, 0.92);
   }
-  .chip b { font-size: 11px; color: var(--gold); margin-left: 2px; }
+  .chip b { font-size: 10.5px; color: var(--gold); margin-left: 2px; }
+  .chip.chip-more {
+    cursor: pointer; font-size: 11px; font-weight: 900; color: #ffe488;
+    border-color: rgba(255, 210, 96, 0.65); background: rgba(68, 28, 10, 0.92);
+    padding: 2px 7px; font-family: inherit;
+  }
+  .chip.chip-more:hover { background: rgba(102, 42, 14, 0.96); border-color: #ffe27a; }
 
   #actions {
     position: absolute; right: 16px; bottom: 18px;
@@ -907,8 +918,8 @@
 
 <div id="online-toast"></div>
 
-<script src="upgrades.js?v=20261212b"></script>
-<script src="core.js?v=20261212b"></script>
-<script src="online.js?v=20261212b"></script>
+<script src="upgrades.js?v=20261212c"></script>
+<script src="core.js?v=20261212c"></script>
+<script src="online.js?v=20261212c"></script>
 </body>
 </html>

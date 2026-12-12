@@ -1,7 +1,18 @@
 name = "stickman-dragon-game"
+main = "worker.js"
 compatibility_date = "2026-01-01"
 
 [assets]
 directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "GAME_LOBBY"
+class_name = "GameLobby"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameLobby"]
 
 [previews]

@@ -463,6 +463,227 @@
     .actbtn { width: 50px; height: 50px; }
     #dashbtn { width: 60px; height: 60px; }
   }
+
+  /* ---- Online Lobby, Waitlist, Live Spectator, Leaderboard & REC ---- */
+  .rec-btn {
+    width: auto !important; padding: 0 10px; font-size: 11.5px; font-weight: 900;
+    letter-spacing: 0.4px; color: #ffd4c4; border-color: rgba(255, 92, 68, 0.55) !important;
+    white-space: nowrap;
+  }
+  .rec-btn.recording {
+    background: rgba(214, 24, 18, 0.92) !important; color: #fff !important;
+    border-color: #ff9c8a !important;
+    animation: recPulse 1.1s ease-in-out infinite;
+  }
+  @keyframes recPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(255,60,40,0.65); } 50% { box-shadow: 0 0 14px 3px rgba(255,60,40,0.85); } }
+
+  .online-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px;
+    margin: 8px 0 10px; padding: 7px 10px; border-radius: 12px;
+    background: rgba(14, 6, 4, 0.62); border: 1px solid rgba(255, 200, 110, 0.25);
+  }
+  .slot-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+    font-size: 12px; font-weight: 800; color: #ffe7bf; background: rgba(40, 16, 8, 0.85);
+    border: 1px solid rgba(255, 195, 105, 0.35);
+  }
+  .slot-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #aaa; display: inline-block; }
+  .slot-pill .dot.live { background: #46f275; box-shadow: 0 0 8px #46f275; }
+  .slot-pill .dot.full { background: #ff4b3a; box-shadow: 0 0 8px #ff4b3a; }
+
+  .name-inp {
+    width: 118px; padding: 4px 9px; border-radius: 9px; font-size: 12.5px; font-weight: 800;
+    color: #fff6df; background: rgba(22, 9, 5, 0.9); border: 1px solid rgba(255, 205, 120, 0.42);
+    outline: none;
+  }
+  .name-inp:focus { border-color: #ffd24a; }
+
+  .dev-pill {
+    display: inline-flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 999px;
+    font-size: 10.5px; font-weight: 900; letter-spacing: 0.2px; white-space: nowrap;
+  }
+  .dev-pill.pc { background: rgba(45, 130, 215, 0.28); border: 1px solid rgba(110, 195, 255, 0.5); color: #bfe8ff; }
+  .dev-pill.mob { background: rgba(168, 72, 240, 0.28); border: 1px solid rgba(214, 145, 255, 0.55); color: #edd1ff; }
+
+  .mini-btn {
+    padding: 5px 10px; border-radius: 9px; border: 1px solid rgba(255, 204, 112, 0.4);
+    background: rgba(54, 22, 10, 0.88); color: #ffe7b8; font-size: 12px; font-weight: 800;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .mini-btn:hover { background: rgba(88, 34, 14, 0.96); border-color: #ffd24a; }
+  .mini-btn.danger { border-color: rgba(255, 105, 85, 0.5); color: #ffbeb5; }
+
+  .lb-rank-msg {
+    margin: 8px 0 4px; font-size: 13px; font-weight: 800; color: #ffe17d; min-height: 18px;
+  }
+
+  /* 5-minute Claim Invite Floating Bar */
+  #invite-ready-bar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 65;
+    display: none; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center;
+    padding: 10px 16px; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(66, 36, 6, 0.96), rgba(36, 16, 4, 0.96));
+    border: 2px solid #ffd24a; box-shadow: 0 8px 28px rgba(0,0,0,0.65), 0 0 20px rgba(255,196,42,0.45);
+    font-size: 13px; font-weight: 800; color: #fff4cf; max-width: 94vw;
+  }
+  #invite-ready-bar.on { display: flex; }
+  #invite-claim-btn {
+    padding: 6px 14px; border-radius: 999px; border: none; cursor: pointer;
+    background: linear-gradient(180deg, #ffab3c, #e53d12); color: #fff; font-weight: 900; font-size: 12.5px;
+  }
+
+  /* Waitlist Gate Overlay (10/10 Full) */
+  .overlay-modal {
+    position: fixed; inset: 0; z-index: 45; display: none; align-items: center; justify-content: center;
+    background: rgba(14, 4, 2, 0.88); backdrop-filter: blur(6px); padding: 14px; overflow-y: auto;
+  }
+  .overlay-modal.on { display: flex; }
+  .modal-card {
+    width: min(860px, 96vw); max-height: 92vh; overflow-y: auto;
+    background: linear-gradient(180deg, rgba(34, 14, 8, 0.97), rgba(18, 7, 4, 0.98));
+    border: 1.5px solid rgba(255, 192, 95, 0.45); border-radius: 18px;
+    padding: clamp(16px, 3vw, 26px); box-shadow: 0 20px 55px rgba(0,0,0,0.75); text-align: center;
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .modal-head h2 { margin: 0; font-size: clamp(20px, 4vw, 28px); color: #ffd45a; }
+
+  .wl-form {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 12px 0;
+  }
+  .wl-form input {
+    padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 700;
+    background: rgba(12, 5, 3, 0.92); color: #fff; border: 1.5px solid rgba(255, 196, 102, 0.42);
+    outline: none; min-width: 190px;
+  }
+  .wl-form input:focus { border-color: #ffd24a; }
+  .wl-status {
+    margin: 8px auto; padding: 0; font-size: 13.5px; line-height: 1.45; max-width: 640px; border-radius: 10px;
+  }
+  .wl-status.queued { padding: 10px 14px; background: rgba(24, 86, 42, 0.42); border: 1px solid rgba(112, 240, 148, 0.45); color: #d4ffe0; }
+  .wl-status.ready { padding: 10px 14px; background: rgba(132, 74, 12, 0.55); border: 1.5px solid #ffd24a; color: #fff4c4; }
+  .wl-claim-inline {
+    margin-left: 8px; padding: 6px 14px; border-radius: 999px; border: none; cursor: pointer;
+    background: linear-gradient(180deg, #ffae3c, #e23c14); color: #fff; font-weight: 900;
+  }
+  .gate-note {
+    display: none; margin: 8px auto; padding: 8px 12px; max-width: 600px; border-radius: 10px;
+    background: rgba(168, 32, 22, 0.45); border: 1px solid rgba(255, 120, 96, 0.55);
+    color: #ffd4cc; font-size: 13px; font-weight: 700;
+  }
+
+  .live-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 10px; margin-top: 12px; text-align: left;
+  }
+  .live-empty { grid-column: 1 / -1; text-align: center; color: #cfa884; padding: 16px; font-size: 14px; }
+  .live-card {
+    background: rgba(14, 6, 4, 0.78); border: 1px solid rgba(255, 195, 110, 0.28);
+    border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
+  }
+  .live-card.me { border-color: #66e6ff; }
+  .lc-top, .lc-meta, .lc-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .lc-name { font-weight: 900; font-size: 14px; color: #fff3d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .you-tag { font-style: normal; font-size: 10px; background: #2690c9; color: #fff; padding: 1px 5px; border-radius: 6px; margin-left: 4px; }
+  .lc-meta { font-size: 11.5px; color: #e2bfa0; }
+  .lc-bars { display: flex; flex-direction: column; gap: 4px; }
+  .lc-bar {
+    position: relative; height: 14px; border-radius: 7px; background: rgba(0,0,0,0.55); overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .lc-bar > i { position: absolute; left: 0; top: 0; bottom: 0; }
+  .lc-bar.hp > i { background: linear-gradient(90deg, #1ea338, #63f079); }
+  .lc-bar.drg > i { background: linear-gradient(90deg, #9c120d, #ff5d30); }
+  .lc-bar > span { position: relative; z-index: 1; display: block; text-align: center; font-size: 9.5px; line-height: 13px; font-weight: 800; text-shadow: 0 1px 2px #000; }
+  .lc-state { font-size: 11px; color: #ffd48a; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lc-watch-btn {
+    padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255, 210, 96, 0.55);
+    background: linear-gradient(180deg, #753012, #471a08); color: #ffe7a8;
+    font-size: 11.5px; font-weight: 900; cursor: pointer; white-space: nowrap;
+  }
+  .lc-watch-btn:hover { background: #963f18; color: #fff; }
+
+  /* Full-Screen Live Spectator Overlay */
+  #spec-overlay {
+    position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column;
+    background: #120401;
+  }
+  #spec-overlay.on { display: flex; }
+  .spec-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; background: rgba(24, 9, 5, 0.96);
+    border-bottom: 1px solid rgba(255, 195, 100, 0.35);
+  }
+  #spec-info { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 13px; }
+  .spec-live-dot {
+    background: #e6261f; color: #fff; font-size: 10.5px; font-weight: 900; padding: 2px 7px;
+    border-radius: 6px; letter-spacing: 0.7px; animation: recPulse 1.5s infinite;
+  }
+  .spec-pname { color: #ffe4a0; font-size: 14.5px; }
+  .spec-pill {
+    padding: 2px 8px; border-radius: 8px; font-size: 11.5px; font-weight: 800;
+    background: rgba(255,255,255,0.08); color: #ffebd0;
+  }
+  .spec-pill.hp { color: #9effad; }
+  .spec-pill.drg { color: #ff9c82; }
+  .spec-pill.anom { background: rgba(110, 42, 180, 0.45); border: 1px solid #d59bff; color: #f6e2ff; }
+  .spec-actions { display: flex; align-items: center; gap: 6px; }
+  .spec-stage { position: relative; flex: 1; min-height: 0; }
+  #spec-canvas { width: 100%; height: 100%; display: block; }
+  .spec-bottom {
+    display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    background: rgba(22, 8, 4, 0.96); border-top: 1px solid rgba(255, 195, 100, 0.3);
+  }
+  #spec-strip {
+    display: flex; align-items: center; gap: 6px; overflow-x: auto; flex: 1; padding: 2px 0;
+  }
+  .spec-strip-empty { color: #c49b76; font-size: 12.5px; padding: 4px 8px; }
+  .spec-tab {
+    display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 10px;
+    border: 1px solid rgba(255, 196, 105, 0.32); background: rgba(45, 18, 8, 0.85);
+    color: #ffe5bd; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+  }
+  .spec-tab.active {
+    background: linear-gradient(180deg, #b84a16, #7a2709); border-color: #ffd24a; color: #fff;
+  }
+  .st-num {
+    display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+    background: rgba(0,0,0,0.45); font-size: 10.5px; color: #ffd24a;
+  }
+  .st-lvl { font-size: 10.5px; color: #ffd988; }
+
+  /* Global Leaderboard Modal */
+  #lb-overlay { z-index: 55; }
+  .lb-tabs { display: flex; justify-content: center; gap: 8px; margin: 10px 0 12px; flex-wrap: wrap; }
+  .lb-tab {
+    padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 196, 105, 0.38);
+    background: rgba(34, 13, 6, 0.85); color: #f0cea0; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  }
+  .lb-tab.active { background: linear-gradient(180deg, #ff9632, #d43812); border-color: #ffe08a; color: #fff; }
+  .lb-table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid rgba(255, 195, 110, 0.22); }
+  .lb-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+  .lb-table th {
+    padding: 9px 10px; background: rgba(58, 22, 10, 0.9); color: #ffd98c;
+    font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  .lb-table td { padding: 8px 10px; border-top: 1px solid rgba(255, 200, 120, 0.12); color: #ffeed6; }
+  .lb-table tr.mine td { background: rgba(255, 185, 50, 0.14); }
+  .lb-rk { font-weight: 900; width: 46px; }
+  .lb-nm { font-weight: 800; color: #fff6de; }
+  .lb-sc { font-weight: 900; color: #ffd55a; }
+  .lb-hero { font-size: 12px; color: #e2c29f; white-space: nowrap; }
+  .lb-empty { text-align: center; padding: 20px !important; color: #c7a07a !important; }
+
+  #online-toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px);
+    z-index: 70; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s;
+    background: rgba(20, 8, 4, 0.95); border: 1.5px solid #ffd24a; color: #fff3d1;
+    padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 800;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.65); max-width: 92vw; text-align: center;
+  }
+  #online-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
@@ -490,6 +711,7 @@
   <div id="hud-right">
     <div id="keyring"></div>
     <div id="chestcount">🧰 0</div>
+    <button class="ibtn rec-btn" id="recbtn" title="Record Gameplay Video (saves .webm)">⏺ REC</button>
     <button class="ibtn" id="pausebtn" title="Pause (P)">⏸</button>
     <button class="ibtn" id="mutebtn" title="Mute (M)">🔊</button>
   </div>
@@ -507,6 +729,14 @@
   <div class="panel-box" style="padding:clamp(16px,3vw,26px) clamp(16px,3.5vw,30px)">
     <h1 style="font-size:clamp(30px,6.5vw,58px)">🐉 DRAGON RUN</h1>
     <p>Run shifting volcanic pathways while escalating winged dragons &amp; fire minions hunt you down. Unlock <b>colored vaults (Top 20% Mythic 2× Relics!)</b> and master <b>11 Anomaly Twists</b>!</p>
+    <div class="online-bar">
+      <span class="slot-pill" id="online-slot-pill"><span class="dot"></span> Connecting…</span>
+      <input type="text" id="player-name-input" class="name-inp" placeholder="Your name" maxlength="18" title="Your Leaderboard & Live Arena Name">
+      <span id="online-dev-badge"></span>
+      <button class="mini-btn" id="lb-open-btn" type="button">🏆 Leaderboard</button>
+      <button class="mini-btn" id="watch-live-btn" type="button">👁 Watch Live (<span id="watch-live-count">0</span>)</button>
+      <button class="mini-btn danger" id="leave-seat-btn" type="button" style="display:none" title="Give up your seat to the next player in the waitlist">🚪 Leave Seat</button>
+    </div>
     <div class="diff-row" role="group" aria-label="Difficulty">
       <button class="diff-btn active" id="diff-normal" data-diff="normal">🔥 Normal</button>
       <button class="diff-btn" id="diff-hard" data-diff="hard">💀 Hard</button>
@@ -576,12 +806,16 @@
   <div class="panel-box">
     <h2 style="color:#ff6a4a">💀 You Were Devoured</h2>
     <div id="overstats" class="stats"></div>
+    <div id="over-lb-rank" class="lb-rank-msg"></div>
     <div class="hist-row">
       <div class="hist-item"><span class="hist-val" id="histBestScore">0</span><span class="hist-lbl">Best Score</span></div>
       <div class="hist-item"><span class="hist-val" id="histBestLevel">1</span><span class="hist-lbl">Best Level</span></div>
       <div class="hist-item"><span class="hist-val" id="histDeaths">0</span><span class="hist-lbl">Deaths</span></div>
     </div>
-    <button class="btn" id="restartbtn">↻ RESTART (LVL 1)</button>
+    <div class="btn-row">
+      <button class="btn" id="restartbtn">↻ RESTART (LVL 1)</button>
+      <button class="btn sec" id="over-lb-btn" type="button">🏆 LEADERBOARD</button>
+    </div>
   </div>
 </div>
 
@@ -590,14 +824,91 @@
     <h1 id="wintitle">🏆 LEVEL 1 CLEARED!</h1>
     <p id="winsub">The Volcanic Wyrm has been shattered scale by scale! Ready for a stronger wyrm?</p>
     <div id="winstats"></div>
+    <div id="win-lb-rank" class="lb-rank-msg"></div>
     <div class="btn-row">
       <button class="btn" id="nextbtn">▶ NEXT LEVEL</button>
       <button class="btn sec" id="againbtn">↻ NEW RUN</button>
+      <button class="btn sec" id="win-lb-btn" type="button">🏆 LEADERBOARD</button>
     </div>
   </div>
 </div>
 
-<script src="upgrades.js?v=20261212"></script>
-<script src="core.js?v=20261212"></script>
+<!-- 5-Minute Exclusive Invite Ready Floating Bar -->
+<div id="invite-ready-bar" role="alert">
+  <span>🐉 <b>YOUR SPOT IS OPEN!</b> Claim within <b id="invite-countdown">5:00</b> before it goes to the next player:</span>
+  <button id="invite-claim-btn" type="button">▶ CLAIM SPOT NOW</button>
+</div>
+
+<!-- 10-Player Cap Waitlist Gate + Live Players Viewer -->
+<div class="overlay-modal" id="waitlist-gate">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2>🔥 Arena Full — Waitlist &amp; Live Watch</h2>
+      <button class="mini-btn" id="gate-lb-btn" type="button">🏆 Leaderboard</button>
+    </div>
+    <p id="gate-sub" style="margin:4px 0 8px;color:#ffdca8;font-size:14px;"><b>10/10</b> players active</p>
+    <div id="gate-invite-note" class="gate-note"></div>
+    <p style="margin:4px 0 10px;color:#e5bfa0;font-size:13px;">
+      Only <b>10 players</b> can battle at once. Join the waitlist to get an <b>email with a 5-minute private link</b> the moment a seat opens — and watch the 10 live players while you wait!
+    </p>
+    <form id="waitlist-form" class="wl-form">
+      <input type="email" id="waitlist-email" placeholder="your@email.com" required maxlength="160">
+      <input type="text" id="waitlist-name" placeholder="Player name" maxlength="18">
+      <button class="btn" id="waitlist-submit" type="submit" style="margin:0;padding:10px 20px;font-size:14px;">📩 JOIN WAITLIST</button>
+    </form>
+    <div id="waitlist-status" class="wl-status"></div>
+    <h3 style="margin:14px 0 4px;font-size:15px;color:#ffd578;text-align:left;">👁 Watch the 10 Live Players</h3>
+    <div id="gate-live-grid" class="live-grid"></div>
+  </div>
+</div>
+
+<!-- Full-Screen 60 FPS Live Spectator Arena -->
+<div id="spec-overlay">
+  <div class="spec-top">
+    <div id="spec-info"><span class="spec-live-dot">LIVE</span> <b>Connecting…</b></div>
+    <div class="spec-actions">
+      <button class="mini-btn rec-btn" id="spec-recbtn" type="button" title="Record watched player's gameplay (.webm)">⏺ REC</button>
+      <button class="mini-btn" id="spec-lb-btn" type="button">🏆</button>
+      <button class="mini-btn danger" id="spec-close-btn" type="button">✕ Close</button>
+    </div>
+  </div>
+  <div class="spec-stage">
+    <canvas id="spec-canvas"></canvas>
+  </div>
+  <div class="spec-bottom">
+    <button class="mini-btn" id="spec-prev-btn" type="button" title="Previous live player">◀</button>
+    <div id="spec-strip"></div>
+    <button class="mini-btn" id="spec-next-btn" type="button" title="Next live player">▶</button>
+  </div>
+</div>
+
+<!-- Global Leaderboard Modal (All / PC / Mobile) -->
+<div class="overlay-modal" id="lb-overlay">
+  <div class="modal-card" style="max-width:740px;">
+    <div class="modal-head">
+      <h2>🏆 Global Leaderboard</h2>
+      <button class="mini-btn danger" id="lb-close-btn" type="button">✕ Close</button>
+    </div>
+    <div class="lb-tabs">
+      <button class="lb-tab active" data-dev="all" type="button">🌍 All Platforms</button>
+      <button class="lb-tab" data-dev="pc" type="button">💻 PC</button>
+      <button class="lb-tab" data-dev="mobile" type="button">📱 Mobile</button>
+    </div>
+    <div class="lb-table-wrap">
+      <table class="lb-table">
+        <thead>
+          <tr><th>Rank</th><th>Player</th><th>Device</th><th>Score</th><th>Level</th><th>Hero</th></tr>
+        </thead>
+        <tbody id="lb-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div id="online-toast"></div>
+
+<script src="upgrades.js?v=20261212b"></script>
+<script src="core.js?v=20261212b"></script>
+<script src="online.js?v=20261212b"></script>
 </body>
 </html>

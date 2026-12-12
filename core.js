@@ -2905,11 +2905,26 @@ function finishEnding() {
     showScreen('gameover');
   }
   $('banner').classList.remove('on');
+  try {
+    window.dispatchEvent(new CustomEvent('dragonrun:runend', {
+      detail: {
+        kind: G.endKind,
+        victory: G.endKind === 'win',
+        score: Math.round(G.score || 0),
+        level: G.level || 1,
+        charId: (G.player && G.player.charId) || G.charId || 'default',
+        opened: G.opened || 0,
+        diff: G.difficulty || 'normal',
+      },
+    }));
+  } catch (e) { /* ignore */ }
 }
 function startGame() {
+  if (window.__onlineLocked) return;
   newGame(false, false); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true);
 }
 function nextLevel() {
+  if (window.__onlineLocked) return;
   G.level = (G.level || 1) + 1;
   if (G.level > G.bestLevel) {
     G.bestLevel = G.level;
@@ -5082,6 +5097,7 @@ function bindInput() {
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (window.__onlineLocked) return;
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     input.keys[k] = true;
@@ -5197,6 +5213,112 @@ function frame(t) {
     render();
   } catch (e) { if (!errShown) { errShown = true; console.error(e); } }
 }
+G.getSpectateSnapshot = function () {
+  const M = G.M, P = G.player, D = G.dragon, fx = G.fx;
+  if (!M || !P || !D) return null;
+  let dHp = 0;
+  const segs = [];
+  for (let i = 0; i < D.segs.length; i++) {
+    const s = D.segs[i];
+    if (!s.alive) continue;
+    dHp += s.hp;
+    // Send every segment for smooth snake curve; compact 5-tuple
+    segs.push([
+      Math.round(s.x), Math.round(s.y), Math.round(s.z || 0),
+      Math.round(s.r), s.i === D.leader ? 1 : 0,
+    ]);
+  }
+  const anomList = [];
+  if (G.fp && G.fp.active) anomList.push('3D FP');
+  if (fx) {
+    if (fx.titan && fx.titan.t > 0) anomList.push('TITAN');
+    if (fx.mirror && fx.mirror.t > 0) anomList.push('MIRROR');
+    if (fx.chrono && fx.chrono.t > 0) anomList.push('CHRONO');
+    if (fx.rider && fx.rider.active) anomList.push('RIDER');
+    if (fx.swap && fx.swap.active) anomList.push('SWAP');
+    if (fx.drone && fx.drone.active) anomList.push('DRONE');
+    if (fx.eclipse && fx.eclipse.t > 0) anomList.push('ECLIPSE');
+    if (fx.flood && fx.flood.t > 0) anomList.push('FLOOD');
+  }
+  const anomaly = anomList.join(' · ');
+  const bridges = [];
+  if (M.bridges && M.bridges.length) {
+    for (let i = 0; i < M.bridges.length; i++) {
+      const b = M.bridges[i];
+      bridges.push([Math.round(b.x0), Math.round(b.y0), b.open ? 2 : (b.state === 'warn' ? 1 : 0)]);
+    }
+  }
+  const chests = [];
+  for (let i = 0; i < G.chests.length; i++) {
+    const c = G.chests[i];
+    chests.push([Math.round(c.x), Math.round(c.y), c.locked ? 1 : 0, c.keyColor || '']);
+  }
+  const pickups = [];
+  for (let i = 0; i < G.pickups.length && i < 18; i++) {
+    const pk = G.pickups[i];
+    const it = ITEMS[pk.id];
+    pickups.push([Math.round(pk.x), Math.round(pk.y), (it && it.col) || '#6bff95', (it && it.slot) || '']);
+  }
+  const minions = [];
+  for (let i = 0; i < G.minions.length; i++) {
+    const m = G.minions[i];
+    if (!m.alive) continue;
+    minions.push([Math.round(m.x), Math.round(m.y), m.type === 'fire_imp' ? 1 : 0]);
+  }
+  const bullets = [];
+  for (let i = 0; i < G.bullets.length && i < 24; i++) {
+    bullets.push([Math.round(G.bullets[i].x), Math.round(G.bullets[i].y)]);
+  }
+  const fireballs = [];
+  for (let i = 0; i < G.fireballs.length && i < 12; i++) {
+    fireballs.push([Math.round(G.fireballs[i].x), Math.round(G.fireballs[i].y)]);
+  }
+  const stats = {
+    state: G.state,
+    charId: P.charId || G.charId || 'default',
+    level: G.level || 1,
+    score: Math.round(G.score || 0),
+    hp: Math.round(P.hp || 0),
+    maxHp: Math.round(P.maxHp || 100),
+    dragonHp: Math.round(dHp),
+    dragonMax: Math.round(D.totalMax || 1),
+    combo: (G.combo && G.combo.count) || 0,
+    anomaly,
+  };
+  const frame = {
+    t: Date.now(),
+    st: G.state,
+    lv: G.level || 1,
+    sc: stats.score,
+    cb: stats.combo,
+    an: anomaly,
+    m: {
+      cols: M.cols, rows: M.rows, margin: MARGIN, s: S, tile: T,
+      hE: Array.from(M.hE, (v) => (v ? 1 : 0)),
+      vE: Array.from(M.vE, (v) => (v ? 1 : 0)),
+      br: bridges,
+    },
+    p: [
+      Math.round(P.x), Math.round(P.y), Math.round(P.z || 0),
+      Math.round(P.hp || 0), Math.round(P.maxHp || 100), Math.round(P.shield || 0),
+      +(P.lastDirX || 1).toFixed(2), +(P.lastDirY || 0).toFixed(2),
+      (fx && fx.titan && fx.titan.t > 0) ? 1 : 0,
+      (G.fp && G.fp.active) ? 1 : 0,
+    ],
+    d: {
+      hp: stats.dragonHp, max: stats.dragonMax,
+      fly: D.flight && D.flight.mode !== 'ground' ? 1 : 0,
+      segs,
+    },
+    c: chests,
+    k: pickups,
+    mi: minions,
+    b: bullets,
+    f: fireballs,
+  };
+  return { stats, frame };
+};
+
 applyGraphicsSetting();
 bindInput();
 renderCharGrid();

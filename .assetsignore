@@ -1,4 +1,5 @@
 wrangler.toml
 .assetsignore
+worker.js
 tests/
 .git/

@@ -172,7 +172,9 @@ function tone(freq, dur, type, vol, slide, delay) {
     o.type = type || 'square';
     o.frequency.setValueAtTime(freq, t0);
     if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, slide), t0 + dur);
-    g.gain.setValueAtTime(vol || 0.05, t0);
+    const sv = typeof SETTINGS !== 'undefined' ? SETTINGS.sfxVolume : 1;
+    if (sv <= 0.001) return;
+    g.gain.setValueAtTime((vol || 0.05) * sv, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g); g.connect(AC.destination);
     o.start(t0); o.stop(t0 + dur + 0.02);
@@ -181,11 +183,13 @@ function tone(freq, dur, type, vol, slide, delay) {
 function noise(dur, vol, delay) {
   if (muted || !AC) return;
   try {
+    const sv = typeof SETTINGS !== 'undefined' ? SETTINGS.sfxVolume : 1;
+    if (sv <= 0.001) return;
     const t0 = AC.currentTime + (delay || 0);
     const n = Math.floor(AC.sampleRate * dur), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
     const s = AC.createBufferSource(), g = AC.createGain();
-    s.buffer = buf; g.gain.value = vol || 0.08; s.connect(g); g.connect(AC.destination); s.start(t0);
+    s.buffer = buf; g.gain.value = (vol || 0.08) * sv; s.connect(g); g.connect(AC.destination); s.start(t0);
   } catch (e) { /* ignore */ }
 }
 function sfx(name) {
@@ -212,6 +216,7 @@ function sfx(name) {
     case 'lose': [400, 320, 240, 160].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.07, null, i * 0.18)); break;
     case 'dodge': tone(900, 0.08, 'sine', 0.05, 1500); break;
     case 'dash': noise(0.11, 0.055); tone(420, 0.14, 'sine', 0.05, 980); break;
+    case 'jump': tone(310, 0.12, 'sine', 0.06, 780); tone(520, 0.14, 'triangle', 0.045, 960, 0.03); break;
     case 'closecall': tone(880, 0.08, 'triangle', 0.07, 1320); tone(1320, 0.16, 'triangle', 0.07, 1760, 0.07); break;
     case 'revive': [330, 440, 660, 880].forEach((f, i) => tone(f, 0.2, 'triangle', 0.08, null, i * 0.08)); break;
     case 'zap': tone(1200, 0.06, 'sawtooth', 0.03, 300); break;
@@ -531,18 +536,106 @@ function makeDefaultFx() {
     swap: { active: false, t: 0, totems: [], earned: 0, fireCd: 0 },
   };
 }
+// ============================================================ settings, history, characters & daily seed
+const SETTINGS = { sfxVolume: 1.0, graphics: 'high', showMinimap: true, showCombo: true };
+try { const rs = localStorage.getItem('dragon_run_settings'); if (rs) Object.assign(SETTINGS, JSON.parse(rs)); } catch (e) { /* ignore */ }
+function saveSettings() { try { localStorage.setItem('dragon_run_settings', JSON.stringify(SETTINGS)); } catch (e) { /* ignore */ } }
+function partLimit() { return SETTINGS.graphics === 'low' ? 45 : SETTINGS.graphics === 'medium' ? 95 : 160; }
+
+const HISTORY = {
+  bestScore: 0, bestLevel: 1, deaths: 0, totalRuns: 0, totalKills: 0, totalChests: 0,
+  unlockedChars: ['default'], activeChar: 'default',
+};
+try {
+  const rh = localStorage.getItem('dragon_run_history');
+  if (rh) Object.assign(HISTORY, JSON.parse(rh));
+  if (!Array.isArray(HISTORY.unlockedChars) || !HISTORY.unlockedChars.includes('default')) HISTORY.unlockedChars = ['default'];
+} catch (e) { /* ignore */ }
+function saveHistory() { try { localStorage.setItem('dragon_run_history', JSON.stringify(HISTORY)); } catch (e) { /* ignore */ } }
+
+const CHARACTERS = {
+  default: { id: 'default', name: 'Stickman', emoji: '🧍', desc: 'Balanced', reqLvl: 0, tint: null, mod: {} },
+  tanky: { id: 'tanky', name: 'Ironhide', emoji: '🛡️', desc: '+50% HP, +18% Armor', reqLvl: 2, tint: '#b8d4ff', mod: { maxHp: 1.5, armor: 0.18, moveSpeed: 0.88 } },
+  speedster: { id: 'speedster', name: 'Dash Runner', emoji: '👟', desc: '+30% Spd, +10% Dodge', reqLvl: 4, tint: '#6cf4ff', mod: { moveSpeed: 1.3, dodge: 0.1, maxHp: 0.82 } },
+  glass: { id: 'glass', name: 'Glass Cannon', emoji: '💎', desc: '+40% Dmg, +25% RoF', reqLvl: 6, tint: '#ffe066', mod: { damage: 1.4, fireRate: 1.25, maxHp: 0.65, dodge: 0.05 } },
+};
+const CHAR_IDS = ['default', 'tanky', 'speedster', 'glass'];
+function isCharUnlocked(id) { return id === 'default' || HISTORY.unlockedChars.includes(id); }
+function checkCharUnlocks(levelBeaten) {
+  const unlocked = [];
+  for (const id of CHAR_IDS) {
+    const ch = CHARACTERS[id];
+    if (ch.reqLvl > 0 && levelBeaten >= ch.reqLvl && !HISTORY.unlockedChars.includes(id)) {
+      HISTORY.unlockedChars.push(id);
+      unlocked.push(ch);
+    }
+  }
+  if (unlocked.length) saveHistory();
+  return unlocked;
+}
+function selectCharacter(id) {
+  if (!CHARACTERS[id] || !isCharUnlocked(id)) return false;
+  HISTORY.activeChar = id; saveHistory(); renderCharGrid(); return true;
+}
+function applyCharStats(P, charId) {
+  const ch = CHARACTERS[charId] || CHARACTERS.default;
+  const m = ch.mod || {}, st = P.stats;
+  if (m.maxHp) { st.maxHp = Math.round(st.maxHp * m.maxHp); P.hp = st.maxHp; }
+  if (m.moveSpeed) st.moveSpeed *= m.moveSpeed;
+  if (m.damage) st.damage *= m.damage;
+  if (m.fireRate) st.fireRate *= m.fireRate;
+  if (m.dodge) st.dodge += m.dodge;
+  if (m.armor) st.armor += m.armor;
+  sanitizeStats(st);
+  P.hp = Math.min(P.hp, st.maxHp);
+}
+function renderCharGrid() {
+  const grid = $('chargrid'); if (!grid) return;
+  grid.innerHTML = '';
+  for (const id of CHAR_IDS) {
+    const ch = CHARACTERS[id], ok = isCharUnlocked(id), act = HISTORY.activeChar === id;
+    const btn = document.createElement('button');
+    btn.className = 'charcard' + (act ? ' active' : '') + (ok ? '' : ' locked');
+    btn.disabled = !ok;
+    btn.innerHTML = `<span class="ce">${ok ? ch.emoji : '🔒'}</span><span class="cn">${ch.name}</span><span class="cd">${ok ? ch.desc : 'Beat Lvl ' + ch.reqLvl}</span>`;
+    btn.addEventListener('click', () => selectCharacter(id));
+    grid.appendChild(btn);
+  }
+}
+
+function getDailyDateStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return (h % 2147483646) + 1;
+}
+function getDailySeed() { return hashSeed('dragon-run-' + getDailyDateStr()); }
+function makeDefaultCombo() {
+  return { count: 0, timer: 0, maxTimer: 3.2, mult: 1, meter: 0, text: '', textT: 0, col: '#7cf4ff' };
+}
+
 const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
-  chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], parts: [], texts: [], arcs: [], rings: [], embers: [],
+  chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
+  parts: [], texts: [], arcs: [], rings: [], embers: [],
   opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], offers: null, shake: 0, flash: 0,
-  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, segDropCounter: 0, farTimer: 0,
-  kills: 0, dmgDealt: 0, seed: 0, banner: '', bannerT: 0,
+  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, minionTimer: 8, segDropCounter: 0, farTimer: 0,
+  kills: 0, dmgDealt: 0, score: 0, seed: 0, seedMode: 'random', customSeedStr: '', banner: '', bannerT: 0,
+  bossPhase: 1, hitStopT: 0,
+  combo: makeDefaultCombo(),
   fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null },
   fx: makeDefaultFx(),
   debug: {},
 };
-try { G.bestLevel = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); } catch (e) { /* ignore */ }
+try {
+  const bl = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1);
+  G.bestLevel = Math.max(bl, HISTORY.bestLevel || 1);
+  HISTORY.bestLevel = G.bestLevel;
+} catch (e) { /* ignore */ }
 window.__game = G;
 function diffCfg() { return DIFFICULTIES[G.difficulty] || DIFFICULTIES.normal; }
 function curLvl() { return G.levelCfg || levelCfg(G.level); }
@@ -555,7 +648,7 @@ function addText(x, y, txt, col, size) {
   if (G.texts.length > 22) G.texts.shift();
 }
 function burst(x, y, z, n, cols, spd, life, size, grav, glow) {
-  const lim = Math.min(n, 160 - G.parts.length);
+  const lim = Math.min(n, Math.max(0, partLimit() - G.parts.length));
   for (let i = 0; i < lim; i++) {
     const a = Math.random() * TAU, v = spd * (0.3 + Math.random() * 0.7);
     G.parts.push({
@@ -565,7 +658,8 @@ function burst(x, y, z, n, cols, spd, life, size, grav, glow) {
     });
   }
 }
-function shake(a) { G.shake = Math.min(16, Math.max(G.shake, a)); }
+function shake(a) { G.shake = Math.min(20, Math.max(G.shake, a)); }
+function triggerHitStop(sec) { G.hitStopT = Math.max(G.hitStopT, sec || 0.045); }
 function banner(txt, secs) { G.banner = txt; G.bannerT = secs || 2; const b = $('banner'); b.textContent = txt; b.classList.add('on'); }
 
 // ------------------------------------------------------------ level setup
@@ -603,7 +697,10 @@ function newGame(isPreview, carryOver) {
   const prevDeck = carryOver ? G.deck : null;
   const prevVaultDeck = carryOver ? G.vaultDeck : null;
 
-  const seed = ((Math.random() * 2147483647) | 0) ^ (Date.now() & 0xffff);
+  let seed;
+  if (G.seedMode === 'daily') seed = (getDailySeed() + G.level * 7919) & 0x7fffffff;
+  else if (G.seedMode === 'custom' && G.customSeedStr) seed = (hashSeed(G.customSeedStr) + G.level * 7919) & 0x7fffffff;
+  else seed = ((Math.random() * 2147483647) | 0) ^ (Date.now() & 0xffff);
   const M = genMap(seed, lcfg.colsBonus, lcfg.rowsBonus, lcfg), R = renderMap(M), rng = mulberry32(seed ^ 0x55aa);
   G.seed = seed; G.M = M; G.R = R;
   const pn = [];
@@ -631,7 +728,9 @@ function newGame(isPreview, carryOver) {
   const stats = prevP ? prevP.stats : DEFAULT_STATS();
   const startHp = prevP ? Math.min(stats.maxHp, Math.max(prevP.hp + stats.maxHp * 0.35, stats.maxHp * 0.65)) : stats.maxHp;
   const P = {
-    x: pp.x, y: pp.y, hp: startHp, shield: prevP ? stats.shieldMax : 0, stats, invul: 1.2, aim: 0,
+    x: pp.x, y: pp.y, z: 0, vz: 0, jumpCd: [0, 0, 0],
+    hp: startHp, shield: prevP ? stats.shieldMax : 0, stats, invul: 1.2, aim: 0,
+    charId: prevP ? prevP.charId : (HISTORY.activeChar || 'default'),
     fireCd: 0.4, walk: 0, moving: false, face: 1, lastHit: -99, flash: 0, orbA: 0, hurtT: 0,
     dead: false, muzzle: 0, lastDirX: 1, lastDirY: 0,
     dashCd: 0, dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [],
@@ -641,13 +740,15 @@ function newGame(isPreview, carryOver) {
     itemCount: prevP ? prevP.itemCount : 0,
     keys: { ruby: 0, cobalt: 0, emerald: 0 },
   };
+  if (!prevP) applyCharStats(P, P.charId);
   G.player = P; G.stats = P.stats;
-  G.time = 0; G.chests = []; G.pickups = []; G.bullets = []; G.fireballs = []; G.hazards = [];
+  G.time = 0; G.chests = []; G.pickups = []; G.bullets = []; G.fireballs = []; G.hazards = []; G.minions = []; G.dashTrail = [];
   G.parts = []; G.texts = []; G.arcs = []; G.rings = [];
-  G.opened = carryOver ? G.opened : 0; G.pending = 0; G.pendingQueue = [];
+  G.opened = carryOver ? G.opened : 0; G.score = carryOver ? G.score : 0; G.pending = 0; G.pendingQueue = [];
   G.picks = prevPicks || {}; G.deck = prevDeck || []; G.vaultDeck = prevVaultDeck || []; G.offers = null; G.shake = 0; G.flash = 0;
-  G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5;
-  G.chestTimer = 17; G.pickupTimer = 11; G.segDropCounter = 0; G.farTimer = 0; G.won = false;
+  G.kills = 0; G.dmgDealt = 0; G.grace = carryOver ? 3.5 : 4.5; G.bossPhase = 1; G.hitStopT = 0;
+  G.chestTimer = 17; G.pickupTimer = 11; G.minionTimer = 8; G.segDropCounter = 0; G.farTimer = 0; G.won = false;
+  G.combo = makeDefaultCombo();
   G.fp = { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null };
   G.fx = makeDefaultFx();
   const fb = $('fpbadge'); if (fb) fb.classList.remove('on');
@@ -801,6 +902,7 @@ function openChest(ch) {
   G.chests.splice(i, 1);
   G.opened++; G.pending++; G.pendingQueue.push(1);
   G.farTimer += 3.5;
+  addCombo('chest', 60);
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
   addText(ch.x, ch.y, '🧰 OPENED!', '#ffe46b', 18);
   G.rings.push({ x: ch.x, y: ch.y, r: 8, max: 82, life: 0.45, maxLife: 0.45, col: '255,224,100' });
@@ -815,6 +917,7 @@ function unlockMetalChest(ch) {
   G.chests.splice(i, 1);
   G.opened++; G.pending++; G.pendingQueue.push(2);
   G.farTimer += 4.5;
+  addCombo('vault', 180); triggerHitStop(0.04);
   renderKeyRing();
   burst(ch.x, ch.y, 20, 48, [kc.col, kc.hi, '#ffffff', '#ffe066'], 260, 1.0, 4.0, 300, true);
   addText(ch.x, ch.y, `👑 ${kc.name.toUpperCase()} VAULT! MYTHIC 2× RELIC`, kc.col, 19);
@@ -830,12 +933,210 @@ function breakMetalChest(ch) {
   G.chests.splice(i, 1);
   G.opened++; G.pending++; G.pendingQueue.push(2);
   G.farTimer += 4.5;
+  addCombo('vault', 200); triggerHitStop(0.05);
   burst(ch.x, ch.y, 20, 52, [kc.col, kc.hi, '#ffffff', '#ffbe4a', '#ffe066'], 270, 1.0, 4.2, 300, true);
   addText(ch.x, ch.y, `🦖 ${kc.name.toUpperCase()} VAULT SMASHED! MYTHIC 2×`, '#ffe066', 19);
   G.rings.push({ x: ch.x, y: ch.y, r: 10, max: 118, life: 0.52, maxLife: 0.52, col: ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132' });
   shake(9); sfx('unlock');
   spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
   return true;
+}
+
+// ------------------------------------------------------------ combo/style, minions, boss phases, jump & dash trail
+const COMBO_RANKS = ['SICK!', 'WICKED!', 'INSANE!', 'UNSTOPPABLE!', 'GODLIKE!'];
+function addCombo(type, basePts) {
+  const cb = G.combo; if (!cb) return;
+  cb.count++;
+  cb.timer = cb.maxTimer;
+  cb.mult = 1 + Math.floor(cb.count / 4) * 0.25;
+  const pts = Math.round((basePts || 25) * cb.mult);
+  G.score += pts;
+  cb.meter = Math.min(100, cb.meter + Math.min(35, (basePts || 25) * 0.28));
+  if (cb.count >= 4) {
+    const ri = Math.min(COMBO_RANKS.length - 1, Math.floor((cb.count - 4) / 3));
+    cb.text = COMBO_RANKS[ri];
+    cb.col = cb.count >= 12 ? '#f3b8ff' : cb.count >= 8 ? '#ffe066' : '#7cf4ff';
+    cb.textT = 1.45;
+  } else {
+    const labels = { dash: 'DASH!', jump: 'LEAP!', dodge: 'CLOSE CALL!', chest: 'LOOT!', vault: 'MYTHIC VAULT!', kill: 'SHATTER!', minion: 'MINION DOWN!' };
+    cb.text = labels[type] || 'STYLE!';
+    cb.col = '#9ef5ff';
+    cb.textT = 0.75;
+  }
+}
+function updateCombo(dt) {
+  const cb = G.combo; if (!cb) return;
+  if (cb.timer > 0) {
+    cb.timer -= dt;
+    if (cb.timer <= 0) { cb.count = 0; cb.mult = 1; }
+  }
+  if (cb.meter > 0) cb.meter = Math.max(0, cb.meter - dt * 14);
+  if (cb.textT > 0) cb.textT = Math.max(0, cb.textT - dt);
+}
+
+function addDashTrail(x, y, z, col) {
+  G.dashTrail.push({ x, y, z: z || 0, life: 0.34, max: 0.34, col: col || '#7cf4ff' });
+  if (G.dashTrail.length > 18) G.dashTrail.shift();
+}
+function updateDashTrail(dt) {
+  for (let i = G.dashTrail.length - 1; i >= 0; i--) {
+    G.dashTrail[i].life -= dt;
+    if (G.dashTrail[i].life <= 0) G.dashTrail.splice(i, 1);
+  }
+}
+
+function spawnMinion(type) {
+  const P = G.player, M = G.M;
+  if (!P || !M || G.minions.length >= 4) return null;
+  const spots = G.chestSpots || [];
+  let sx = null, sy = null;
+  for (let tries = 0; tries < 20 && spots.length; tries++) {
+    const s = spots[(Math.random() * spots.length) | 0];
+    if (hyp(s.x - P.x, s.y - P.y) > 210) { sx = s.x; sy = s.y; break; }
+  }
+  if (sx === null) {
+    const nid = (Math.random() * M.N) | 0;
+    sx = nodeX(M, nid); sy = nodeY(M, nid);
+    if (hyp(sx - P.x, sy - P.y) < 150) return null;
+  }
+  const kind = type || (Math.random() < 0.58 ? 'hatchling' : 'fire_imp');
+  const maxHp = kind === 'hatchling' ? Math.round(38 + G.level * 14) : Math.round(24 + G.level * 10);
+  const m = {
+    type: kind, x: sx, y: sy, vx: 0, vy: 0, z: kind === 'fire_imp' ? 16 : 0,
+    hp: maxHp, max: maxHp, r: kind === 'hatchling' ? 14 : 11,
+    alive: true, flash: 0, burnT: 0, burnDps: 0, orbCd: 0,
+    fireCd: kind === 'fire_imp' ? 2.2 : 0, phase: Math.random() * TAU,
+  };
+  G.minions.push(m);
+  burst(sx, sy, 12, 10, kind === 'hatchling' ? ['#c43618', '#ff8c38'] : ['#ff5a18', '#ffe066'], 120, 0.45, 2.5, 160, true);
+  return m;
+}
+function damageMinion(m, amt, o) {
+  if (!m || !m.alive || amt <= 0) return 0;
+  o = o || {};
+  const dealt = Math.min(m.hp, amt);
+  m.hp -= amt; m.flash = 0.14; G.dmgDealt += dealt;
+  if (G.stats.lifestealPct > 0 && !o.noSteal) healPlayer(dealt * G.stats.lifestealPct);
+  if (!o.quiet) addText(m.x + rnd(-5, 5), m.y - 16, String(Math.max(1, Math.round(amt))) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : (o.col || '#ffb88a'), o.crit ? 17 : 12);
+  if (m.hp <= 0) {
+    m.alive = false;
+    addCombo('minion', 85);
+    sfx('kill');
+    const cols = m.type === 'hatchling' ? ['#b82c16', '#ff8234', '#ffe066'] : ['#ff5418', '#ffad28', '#ffffff'];
+    burst(m.x, m.y, 12, 18, cols, 175, 0.55, 2.8, 260, true);
+    G.rings.push({ x: m.x, y: m.y, r: 4, max: 32, life: 0.25, maxLife: 0.25, col: '255,140,60' });
+    if (Math.random() < 0.22 && G.player) healPlayer(6);
+  }
+  return dealt;
+}
+function updateMinions(dt) {
+  const P = G.player, M = G.M, D = G.dragon, fx = G.fx, cfg = diffCfg(), lcfg = curLvl();
+  if (!P || !M || !D) return;
+  if (G.grace <= 0 && G.time > 5 && D.aliveCount > 2) {
+    G.minionTimer -= dt;
+    if (G.minionTimer <= 0) {
+      if (G.minions.length < (G.level >= 3 ? 4 : 3)) spawnMinion();
+      G.minionTimer = Math.max(5.5, 11.5 - G.level * 0.7);
+    }
+  }
+  const tgt = (fx && fx.clone) ? fx.clone : P;
+  const immuneContact = fx && (fx.titanT > 0 || fx.riderT > 0 || fx.swap.active || fx.drone.active);
+  for (let i = G.minions.length - 1; i >= 0; i--) {
+    const m = G.minions[i];
+    if (!m.alive) { G.minions.splice(i, 1); continue; }
+    m.flash = Math.max(0, m.flash - dt);
+    m.orbCd = Math.max(0, m.orbCd - dt);
+    if (m.burnT > 0) { m.burnT -= dt; damageMinion(m, (m.burnDps || 4) * dt, { quiet: true, noSteal: true }); if (!m.alive) { G.minions.splice(i, 1); continue; } }
+    const dx = tgt.x - m.x, dy = tgt.y - m.y, dist = hyp(dx, dy) || 1;
+    const baseSpd = (m.type === 'hatchling' ? 76 : 96) * (1 + (G.level - 1) * 0.05) * cfg.speedMult;
+    const wantMove = m.type === 'hatchling' ? dist > 10 : dist > 135;
+    if (wantMove) {
+      const nx = (dx / dist) * baseSpd, ny = (dy / dist) * baseSpd;
+      m.vx = nx; m.vy = ny;
+      const candX = m.x + nx * dt, candY = m.y + ny * dt;
+      if (m.type === 'fire_imp' || walkable(M, candX, candY, true)) { m.x = candX; m.y = candY; }
+      else if (walkable(M, candX, m.y, true)) { m.x = candX; }
+      else if (walkable(M, m.x, candY, true)) { m.y = candY; }
+    } else { m.vx = 0; m.vy = 0; }
+    if (m.type === 'fire_imp') {
+      m.z = 16 + Math.sin(G.time * 5 + m.phase) * 4;
+      m.fireCd -= dt;
+      if (m.fireCd <= 0 && dist < 320 && G.grace <= 0) {
+        m.fireCd = Math.max(2.1, 3.0 - G.level * 0.1);
+        const a = Math.atan2(dy, dx);
+        G.fireballs.push({
+          x: m.x + Math.cos(a) * 12, y: m.y + Math.sin(a) * 12,
+          vx: Math.cos(a) * 235, vy: Math.sin(a) * 235,
+          r: 7.5, life: 2.0, dmg: Math.round(10 * lcfg.dmgMult), trail: [],
+        });
+        sfx('fireball');
+      }
+    }
+    const pDist = hyp(P.x - m.x, P.y - m.y);
+    if (fx && fx.titanT > 0 && pDist < m.r + PR * 2.5) {
+      damageMinion(m, 999, { label: '🦖' });
+      continue;
+    }
+    if (!P.dead && !immuneContact && P.dashInvul <= 0 && (P.z || 0) < 16 && pDist < m.r + PR) {
+      hurtPlayer(Math.round((m.type === 'hatchling' ? 12 : 9) * lcfg.dmgMult), m);
+      damageMinion(m, m.hp + 1, { quiet: true, noSteal: true });
+    }
+  }
+}
+
+function checkBossPhases() {
+  const D = G.dragon;
+  if (!D || !D.totalMax || G.grace > 0) return;
+  let sum = 0;
+  for (const s of D.segs) if (s.alive) sum += s.hp;
+  const frac = sum / D.totalMax;
+  if (G.bossPhase < 2 && frac <= 0.70) {
+    G.bossPhase = 2;
+    banner('🔥 PHASE 2 — THE WYRM ENRAGES!', 2.4);
+    sfx('roar'); shake(9); triggerHitStop(0.05);
+    D.fireballCd = Math.max(2.0, D.fireballCd * 0.8);
+    spawnMinion('hatchling');
+  } else if (G.bossPhase < 3 && frac <= 0.35) {
+    G.bossPhase = 3;
+    banner('💀 FINAL PHASE — DESPERATE FURY!', 2.5);
+    sfx('roar'); shake(13); triggerHitStop(0.06);
+    D.fireballCd = Math.max(1.5, D.fireballCd * 0.75);
+    spawnMinion('hatchling');
+    spawnMinion('fire_imp');
+  }
+}
+
+const JUMP_CD = 5.0;
+function triggerJump() {
+  const P = G.player, fx = G.fx;
+  if (!P || P.dead || G.state !== 'playing') return false;
+  if (fx && (fx.riderT > 0 || fx.drone.active || fx.swap.active)) return false;
+  const slot = P.jumpCd.findIndex((c) => c <= 0);
+  if (slot < 0) return false;
+  P.jumpCd[slot] = JUMP_CD;
+  P.vz = 340;
+  if (P.z < 1) P.z = 2;
+  sfx('jump');
+  addCombo('jump', 12);
+  addDashTrail(P.x, P.y, P.z, '#9cf4ff');
+  burst(P.x, P.y, P.z + 4, 14, ['#9cf4ff', '#ffffff', '#38b8ff'], 145, 0.35, 2.6, 200, true);
+  G.rings.push({ x: P.x, y: P.y, r: 4, max: 34, life: 0.24, maxLife: 0.24, col: '140,245,255' });
+  addText(P.x, P.y - 34, '🦘 JUMP!', '#9cf4ff', 14);
+  updateHUD(true);
+  return true;
+}
+function updateJump(dt) {
+  const P = G.player; if (!P) return;
+  for (let i = 0; i < P.jumpCd.length; i++) if (P.jumpCd[i] > 0) P.jumpCd[i] = Math.max(0, P.jumpCd[i] - dt);
+  if (P.z > 0 || P.vz > 0) {
+    P.z += P.vz * dt;
+    P.vz -= 860 * dt;
+    if (Math.random() < 0.65) addDashTrail(P.x, P.y, P.z, '#9cf4ff');
+    if (P.z <= 0) {
+      P.z = 0; P.vz = 0;
+      burst(P.x, P.y, 2, 8, ['#d8c4a8', '#7cf4ff'], 90, 0.26, 2.2, 180, false);
+    }
+  }
 }
 
 // ------------------------------------------------------------ first-person & anomaly twists engine
@@ -1003,6 +1304,9 @@ function fireDroneStrike(wx, wy) {
   for (const s of D.segs) {
     if (s.alive && hyp(s.x - wx, s.y - wy) <= rad + s.r) damageSeg(s, dmg, { col: '#8cffdf' });
   }
+  for (const m of G.minions.slice()) {
+    if (m.alive && hyp(m.x - wx, m.y - wy) <= rad + m.r) damageMinion(m, dmg, { col: '#8cffdf' });
+  }
   for (const c of G.chests.slice()) {
     if (!c.locked && hyp(c.x - wx, c.y - wy) <= rad + c.r) damageChest(c, dmg * 0.8);
   }
@@ -1033,6 +1337,7 @@ function roastShrine(totem) {
   totem.alive = false;
   G.fx.swap.earned++;
   G.opened++; G.pending++; G.pendingQueue.push(1);
+  addCombo('vault', 140);
   sfx('unlock'); shake(7);
   burst(totem.x, totem.y, 20, 40, ['#ffe04d', '#fff8c0', '#ff8c20', '#ffffff'], 250, 0.9, 3.8, 280, true);
   G.rings.push({ x: totem.x, y: totem.y, r: 8, max: 96, life: 0.45, maxLife: 0.45, col: '255,225,90' });
@@ -1068,11 +1373,11 @@ function updateAnomalies(dt) {
     if (fx.floodWarn <= 0) {
       fx.floodT = 11;
       sfx('slam'); shake(9);
-      banner('🌋 MAGMA FLOOD! DASH BETWEEN JUNCTION ISLANDS! (11s)', 2.4);
+      banner('🌋 MAGMA FLOOD! DASH OR JUMP BETWEEN JUNCTION ISLANDS! (11s)', 2.4);
     }
   } else if (fx.floodT > 0) {
     fx.floodT = Math.max(0, fx.floodT - dt);
-    if (!P.dead && P.dashT <= 0 && fx.riderT <= 0 && !fx.swap.active && !fx.drone.active && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
+    if (!P.dead && P.dashT <= 0 && (P.z || 0) <= 6 && fx.riderT <= 0 && !fx.swap.active && !fx.drone.active && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
       const nn = nearestNode(M, P.x, P.y);
       const sx = P.x, sy = P.y;
       P.x = nodeX(M, nn); P.y = nodeY(M, nn);
@@ -1953,7 +2258,7 @@ function updateFireballsAndHazards(dt) {
     }
     h.life -= dt;
     if (Math.random() < dt * 10) G.parts.push({ x: h.x + rnd(-h.r * 0.6, h.r * 0.6), y: h.y + rnd(-h.r * 0.6, h.r * 0.6), z: 4, vx: rnd(-8, 8), vy: rnd(-6, 6), vz: rnd(38, 80), life: 0.38, max: 0.38, col: Math.random() < 0.5 ? '#ffaa20' : '#ff4210', size: 2.6, grav: -40, glow: true });
-    if (!P.dead && P.dashInvul <= 0 && hyp(h.x - P.x, h.y - P.y) < h.r + PR - 4) {
+    if (!P.dead && P.dashInvul <= 0 && (P.z || 0) <= 10 && hyp(h.x - P.x, h.y - P.y) < h.r + PR - 4) {
       hurtPlayer(hazDmg, h);
     }
     if (h.life <= 0) G.hazards.splice(i, 1);
@@ -1976,6 +2281,8 @@ function killSeg(sg) {
   if (!sg.alive) return;
   sg.alive = false; sg.hp = 0;
   const D = G.dragon; D.aliveCount--; G.kills++; G.segDropCounter++;
+  addCombo('kill', sg.i === D.leader ? 120 : 45);
+  if (sg.i === D.leader) triggerHitStop(0.045);
   const cols = sg.col ? ['#ffc21a', '#ffe066', '#d98a00', '#e0301e'] : ['#e0301e', '#ff6a3a', '#a01a10', '#ffc21a'];
   burst(sg.x, sg.y, (sg.z || 0) + 14, sg.i === D.leader ? 40 : 18, cols, 210, 0.85, 3.6, 360, true);
   shake(sg.i === D.leader ? 8.5 : 2.5); sfx('kill');
@@ -2022,12 +2329,12 @@ function damageChest(c, amt, o) {
 function hurtPlayer(amt, src) {
   const P = G.player, st = G.stats;
   if (P.dead || P.invul > 0 || P.dashInvul > 0 || G.state !== 'playing' || G.debug.god) return;
-  if (Math.random() < st.dodge) { addText(P.x, P.y - 30, 'DODGE', '#9fffe0', 14); sfx('dodge'); P.invul = 0.35; return; }
+  if (Math.random() < st.dodge) { addText(P.x, P.y - 30, 'DODGE', '#9fffe0', 14); sfx('dodge'); P.invul = 0.35; addCombo('dodge', 30); return; }
   amt *= 1 - st.armor;
   P.lastHit = G.time; P.invul = 0.68; P.hurtT = 0.32;
   if (P.shield > 0) { const ab = Math.min(P.shield, amt); P.shield -= ab; amt -= ab; addText(P.x, P.y - 32, '-' + Math.round(ab), '#7fd0ff', 13); }
   if (amt > 0) { P.hp -= amt; addText(P.x, P.y - 32, '-' + Math.max(1, Math.round(amt)), '#ff5a4a', 16); }
-  G.flash = 1; shake(6.5); sfx('hurt');
+  G.flash = 1; shake(7.5); triggerHitStop(0.05); sfx('hurt');
   burst(P.x, P.y, 14, 12, ['#54a8ff', '#ffffff', '#ff5a4a'], 160, 0.5, 2.8, 340, true);
   if (P.hp <= 0) {
     if (st.reviveCharges > 0) {
@@ -2051,6 +2358,10 @@ function nearestTarget(x, y, maxD, exclude) {
     if (!s.alive || (exclude && exclude.includes(s))) continue;
     const d = hyp(s.x - x, s.y - y) - s.r; if (d < bd) { bd = d; best = s; }
   }
+  for (const m of G.minions) {
+    if (!m.alive || (exclude && exclude.includes(m))) continue;
+    const d = hyp(m.x - x, m.y - y) - m.r; if (d < bd) { bd = d; best = m; }
+  }
   for (const c of G.chests) {
     if (!canDamageChest(c) || (exclude && exclude.includes(c))) continue;
     const d = hyp(c.x - x, c.y - y) - c.r; if (d < bd) { bd = d; best = c; }
@@ -2065,6 +2376,13 @@ function pickAutoTarget() {
     if (d > st.range) continue;
     const sc = d * 0.85 - (s.i === G.dragon.leader ? 22 : 0);
     if (sc < bs) { bs = sc; best = s; }
+  }
+  for (const m of G.minions) {
+    if (!m.alive) continue;
+    const d = hyp(m.x - P.x, m.y - P.y) - m.r;
+    if (d > st.range) continue;
+    const sc = d * 0.88 - 8;
+    if (sc < bs) { bs = sc; best = m; }
   }
   for (const c of G.chests) {
     if (!canDamageChest(c)) continue;
@@ -2087,6 +2405,7 @@ function pickFirstPersonTarget() {
     if (sc < bs) { bs = sc; best = obj; }
   };
   for (const s of G.dragon.segs) if (s.alive) consider(s, s.r, s.i === G.dragon.leader ? 28 : 10);
+  for (const m of G.minions) if (m.alive) consider(m, m.r, 14);
   for (const c of G.chests) if (canDamageChest(c)) consider(c, c.r, 0);
   return best;
 }
@@ -2095,7 +2414,7 @@ function spawnBullet(a) {
   const crit = Math.random() < st.critChance;
   const furyMult = (P.furyT > 0 ? 1.4 : 1) * (fx && fx.mirrorT > 0 ? 2 : 1) * (fx && fx.titanT > 0 ? 1.5 : 1);
   G.bullets.push({
-    x: P.x + Math.cos(a) * 12, y: P.y + Math.sin(a) * 12, z: 15, a, spd: st.bulletSpeed,
+    x: P.x + Math.cos(a) * 12, y: P.y + Math.sin(a) * 12, z: 15 + (P.z || 0), a, spd: st.bulletSpeed,
     dmg: st.damage * furyMult * (crit ? st.critMult : 1), crit, r: 4 * st.bulletSize, left: st.range + 24,
     pierce: st.pierce, bounce: st.bounces, hit: [], trail: [],
   });
@@ -2112,6 +2431,10 @@ function steerBullet(b, dt) {
   for (const s of G.dragon.segs) {
     if (!s.alive || b.hit.includes(s)) continue;
     const d = hyp(s.x - b.x, s.y - b.y); if (d < bd) { bd = d; best = s; }
+  }
+  for (const m of G.minions) {
+    if (!m.alive || b.hit.includes(m)) continue;
+    const d = hyp(m.x - b.x, m.y - b.y); if (d < bd) { bd = d; best = m; }
   }
   for (const c of G.chests) {
     if (!canDamageChest(c) || b.hit.includes(c)) continue;
@@ -2130,6 +2453,11 @@ function findBulletHit(b) {
     if (!s.alive || b.hit.includes(s)) continue;
     const d = hyp(s.x - b.x, s.y - b.y);
     if (d < s.r + b.r && d < bd) { bd = d; best = s; kind = 'seg'; }
+  }
+  for (const m of G.minions) {
+    if (!m.alive || b.hit.includes(m)) continue;
+    const d = hyp(m.x - b.x, m.y - b.y);
+    if (d < m.r + b.r && d < bd) { bd = d; best = m; kind = 'minion'; }
   }
   for (const c of G.chests) {
     if (b.hit.includes(c)) continue;
@@ -2161,6 +2489,10 @@ function explode(x, y, rad, dmg, except) {
     if (!s.alive || s === except) continue;
     if (hyp(s.x - x, s.y - y) <= rad + s.r) damageSeg(s, dmg * 0.5 * st.dragonDamageMult, { col: '#ffb060' });
   }
+  for (const m of G.minions.slice()) {
+    if (!m.alive || m === except) continue;
+    if (hyp(m.x - x, m.y - y) <= rad + m.r) damageMinion(m, dmg * 0.65, { col: '#ffb060' });
+  }
   for (const c of G.chests.slice()) {
     if (c === except) continue;
     if (hyp(c.x - x, c.y - y) <= rad + c.r) damageChest(c, dmg * 0.5);
@@ -2181,6 +2513,10 @@ function onBulletHit(b, h) {
     if (st.slowPct > 0) { D.slowT = 1.5; D.slowAmt = st.slowPct; }
     if (st.knockback > 0 && D.flight.mode === 'ground') D.kb = Math.min(60, D.kb + st.knockback);
     if (st.chainLightning > 0) chainFrom(sg, st.chainLightning, dmg * 0.5);
+  } else if (h.kind === 'minion') {
+    const m = h.obj;
+    damageMinion(m, b.dmg, { crit: b.crit });
+    if (m.alive && st.burnDps > 0) { m.burnT = 3; m.burnDps = st.burnDps; }
   } else {
     damageChest(h.obj, b.dmg, { crit: b.crit });
   }
@@ -2274,6 +2610,8 @@ function triggerDash() {
     }
   }
   P.dashT = DASH_DUR; P.dashInvul = DASH_INVUL; P.dashCd = DASH_CD;
+  addCombo('dash', 15);
+  addDashTrail(P.x, P.y, P.z || 0, '#7cf4ff');
   sfx('dash');
   burst(P.x, P.y, 10, 14, ['#7cf4ff', '#d8fcff', '#2ea4ff'], 160, 0.35, 2.8, 120, true);
   G.rings.push({ x: P.x, y: P.y, r: 4, max: 32, life: 0.22, maxLife: 0.22, col: '110,230,255' });
@@ -2298,6 +2636,8 @@ function movePlayer(dt) {
   const P = G.player, st = G.stats, M = G.M, fx = G.fx;
   if (fx && (fx.riderT > 0 || fx.drone.active)) { P.moving = false; return; }
   const dashing = P.dashT > 0;
+  const airborne = (P.z || 0) > 6;
+  const highJump = (P.z || 0) > 16;
   let ix, iy;
   if (fx && fx.swap.active) {
     // During Soul-Swap, the blue stickman safely auto-kites away from the dragon head!
@@ -2315,7 +2655,7 @@ function movePlayer(dt) {
   } else {
     [ix, iy] = inputVector();
   }
-  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1);
+  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1) * (airborne ? 1.12 : 1);
   const sp = st.moveSpeed * boost;
   const dx = ix * sp * dt, dy = iy * sp * dt;
   P.moving = hyp(ix, iy) > 0.1;
@@ -2324,10 +2664,13 @@ function movePlayer(dt) {
     P.lastDirX = ix; P.lastDirY = iy;
     if (G.fp.active) G.fp.bob += dt * (dashing ? 16 : 11);
   }
-  if (dashing && Math.random() < 0.75) {
-    P.afterimages.push({ x: P.x, y: P.y, life: 0.24, max: 0.24 });
-    if (P.afterimages.length > 10) P.afterimages.shift();
-  } else if (P.moving) {
+  if (dashing) {
+    addDashTrail(P.x, P.y, P.z || 0, fx && fx.titanT > 0 ? '#ffbe4a' : '#7cf4ff');
+    if (Math.random() < 0.75) {
+      P.afterimages.push({ x: P.x, y: P.y, life: 0.24, max: 0.24 });
+      if (P.afterimages.length > 10) P.afterimages.shift();
+    }
+  } else if (P.moving && !airborne) {
     P.stepDustT -= dt;
     if (P.stepDustT <= 0) {
       P.stepDustT = 0.16;
@@ -2336,11 +2679,12 @@ function movePlayer(dt) {
     }
   }
   const ox = P.x, oy = P.y;
-  const ignoreObs = dashing || (fx && fx.titanT > 0);
+  const gapPass = dashing || airborne;
+  const ignoreObs = dashing || highJump || (fx && fx.titanT > 0);
   const tryAxis = (ax, amt) => {
     if (!amt) return true;
     const nx = ax === 0 ? P.x + amt : P.x, ny = ax === 1 ? P.y + amt : P.y;
-    if (canStand(nx, ny, P.x, P.y, ignoreObs)) { P.x = nx; P.y = ny; return true; }
+    if (circleWalkable(M, nx, ny, PR, gapPass) && !obstacleBlocked(nx, ny, P.x, P.y, ignoreObs)) { P.x = nx; P.y = ny; return true; }
     return false;
   };
   const okx = tryAxis(0, dx), oky = tryAxis(1, dy);
@@ -2357,14 +2701,14 @@ function movePlayer(dt) {
     if (d < lim && d > 0.001) {
       const nx = (P.x - o.x) / d, ny = (P.y - o.y) / d, ov = lim - d;
       for (const [mx, my] of [[nx * ov, ny * ov], [nx * ov, 0], [0, ny * ov]]) {
-        if (circleWalkable(M, P.x + mx, P.y + my, PR, dashing)) { P.x += mx; P.y += my; return; }
+        if (circleWalkable(M, P.x + mx, P.y + my, PR, gapPass)) { P.x += mx; P.y += my; return; }
       }
     }
   };
-  for (const c of G.chests) if (!(fx && fx.titanT > 0 && !c.locked)) push(c);
+  if (!highJump) for (const c of G.chests) if (!(fx && fx.titanT > 0 && !c.locked)) push(c);
   if (!ignoreObs) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
-  if (!circleWalkable(M, P.x, P.y, PR, dashing)) {
-    if (circleWalkable(M, ox, oy, PR, dashing)) { P.x = ox; P.y = oy; }
+  if (!circleWalkable(M, P.x, P.y, PR, gapPass)) {
+    if (circleWalkable(M, ox, oy, PR, gapPass)) { P.x = ox; P.y = oy; }
     else if (walkable(M, P.x, P.y, true)) {
       // Standing on a collapsed lava bridge or flooded corridor — handled smoothly by updateBridges/updateAnomalies!
     } else {
@@ -2441,14 +2785,18 @@ function updatePlayer(dt) {
       if (!s.alive || s.orbCd > 0 || (s.z || 0) >= 34) continue;
       if (hyp(s.x - ox, s.y - oy) < s.r + 10) { s.orbCd = 0.35; damageSeg(s, st.damage * 0.7 * st.dragonDamageMult, { col: '#d8f2ff' }); sfx('hit'); }
     }
+    for (const m of G.minions.slice()) {
+      if (!m.alive || m.orbCd > 0) continue;
+      if (hyp(m.x - ox, m.y - oy) < m.r + 10) { m.orbCd = 0.35; damageMinion(m, st.damage * 0.8, { col: '#d8f2ff' }); sfx('hit'); }
+    }
     for (const c of G.chests.slice()) {
       if (!canDamageChest(c) || (c.orbCd || 0) > G.time) continue;
       if (hyp(c.x - ox, c.y - oy) < c.r + 10) { c.orbCd = G.time + 0.35; damageChest(c, st.damage * 0.7); }
     }
   }
 
-  // grounded dragon contact (skipped while airborne, Titan stomping, Dragon-Riding, Drone or Soul-Swap!)
-  const immuneContact = fx && (fx.titanT > 0 || fx.riderT > 0 || fx.swap.active || fx.drone.active);
+  // grounded dragon contact (skipped while jumping high, Titan stomping, Dragon-Riding, Drone or Soul-Swap!)
+  const immuneContact = (P.z || 0) > 16 || (fx && (fx.titanT > 0 || fx.riderT > 0 || fx.swap.active || fx.drone.active));
   if (!P.dead && P.dashInvul <= 0 && !immuneContact) {
     for (const s of G.dragon.segs) {
       if (!s.alive || (s.z || 0) >= 26) continue;
@@ -2471,19 +2819,34 @@ function fmtTime(t) { const m = Math.floor(t / 60), s = Math.floor(t % 60); retu
 function statsLine() {
   const df = G.difficulty === 'hard' ? '💀 Hard' : '🔥 Normal';
   const sc = G.dragon ? G.dragon.segCount : SEGMENTS;
-  return `LVL ${G.level} (Best ${G.bestLevel}) · ${df} &nbsp;·&nbsp; ⏱ ${fmtTime(G.time)} &nbsp;·&nbsp; 🐉 ${G.kills}/${sc} &nbsp;·&nbsp; 🧰 ${G.opened} &nbsp;·&nbsp; ⬆ ${Object.values(G.picks).reduce((a, b) => a + b, 0)}`;
+  return `LVL ${G.level} (Best ${G.bestLevel}) · ${df} &nbsp;·&nbsp; ⭐ ${Math.round(G.score).toLocaleString()} &nbsp;·&nbsp; ⏱ ${fmtTime(G.time)} &nbsp;·&nbsp; 🐉 ${G.kills}/${sc} &nbsp;·&nbsp; 🧰 ${G.opened}`;
+}
+function recordRunStats(isDeath) {
+  HISTORY.totalRuns++;
+  HISTORY.totalKills += G.kills;
+  HISTORY.totalChests += G.opened;
+  if (isDeath) HISTORY.deaths++;
+  if (G.score > HISTORY.bestScore) HISTORY.bestScore = Math.round(G.score);
+  if (G.bestLevel > HISTORY.bestLevel) HISTORY.bestLevel = G.bestLevel;
+  saveHistory();
 }
 function winGame() {
   if (G.state === 'ending' || G.state === 'win') return;
+  G.score += 500 * G.level;
   if (G.level + 1 > G.bestLevel) {
     G.bestLevel = G.level + 1;
     try { localStorage.setItem('dragon_run_best_lvl', String(G.bestLevel)); } catch (e) { /* ignore */ }
   }
+  const newlyUnlocked = checkCharUnlocks(G.level);
+  recordRunStats(false);
+  renderCharGrid();
   G.state = 'ending'; G.endKind = 'win'; G.endT = 1.6; sfx('win'); shake(12);
-  banner(`🏆 LEVEL ${G.level} CLEARED!`, 2);
+  const unlockMsg = newlyUnlocked.length ? ` · UNLOCKED ${newlyUnlocked[0].emoji} ${newlyUnlocked[0].name.toUpperCase()}!` : '';
+  banner(`🏆 LEVEL ${G.level} CLEARED!${unlockMsg}`, 2.4);
 }
 function loseGame() {
   if (G.state === 'ending' || G.state === 'over') return;
+  recordRunStats(true);
   G.state = 'ending'; G.endKind = 'over'; G.endT = 1.1; sfx('lose'); shake(10);
   burst(G.player.x, G.player.y, 14, 42, ['#54a8ff', '#ffffff', '#2f6fd6'], 260, 1, 3.6, 300, true);
 }
@@ -2497,7 +2860,12 @@ function finishEnding() {
     if (nb) nb.textContent = `▶ NEXT LEVEL (LVL ${G.level + 1})`;
     $('winstats').innerHTML = statsLine(); $('winstats').className = 'stats'; showScreen('victory');
   } else {
-    G.state = 'over'; $('overstats').innerHTML = statsLine(); showScreen('gameover');
+    G.state = 'over'; $('overstats').innerHTML = statsLine();
+    const bs = $('histBestScore'), bl = $('histBestLevel'), hd = $('histDeaths');
+    if (bs) bs.textContent = Math.round(HISTORY.bestScore).toLocaleString();
+    if (bl) bl.textContent = String(HISTORY.bestLevel);
+    if (hd) hd.textContent = String(HISTORY.deaths);
+    showScreen('gameover');
   }
   $('banner').classList.remove('on');
 }
@@ -2682,6 +3050,53 @@ function updateHUD(force) {
     setTxt(ph, txt);
     if (ph._c !== cls) { ph._c = cls; ph.className = cls; }
   }
+
+  // Jump charge diamond pips (3 charges)
+  const jp = $('jumpcharges'), jb = $('jumpbtn');
+  if (jp && P.jumpCd) {
+    let readyCnt = 0, sig = '';
+    for (let i = 0; i < P.jumpCd.length; i++) {
+      const r = P.jumpCd[i] <= 0;
+      if (r) readyCnt++;
+      sig += r ? '1' : '0';
+    }
+    if (jp._sig !== sig) {
+      jp._sig = sig;
+      jp.innerHTML = '';
+      for (let i = 0; i < P.jumpCd.length; i++) {
+        const d = document.createElement('span');
+        d.className = 'jump-pip' + (P.jumpCd[i] <= 0 ? '' : ' cd');
+        jp.appendChild(d);
+      }
+    }
+    if (jb) jb.classList.toggle('empty', readyCnt === 0);
+  }
+}
+function applyGraphicsSetting() {
+  maxDpr = SETTINGS.graphics === 'low' ? 0.85 : SETTINGS.graphics === 'medium' ? 1.0 : 1.25;
+  resize();
+}
+function syncSettingsUI() {
+  const sv = $('sfxVol'), sl = $('sfxVal'), gq = $('graphicsQual'), sm = $('showMinimap'), sc = $('showCombo');
+  if (sv) sv.value = String(SETTINGS.sfxVolume);
+  if (sl) sl.textContent = Math.round(SETTINGS.sfxVolume * 100) + '%';
+  if (gq) gq.value = SETTINGS.graphics;
+  if (sm) sm.value = String(!!SETTINGS.showMinimap);
+  if (sc) sc.value = String(!!SETTINGS.showCombo);
+}
+function openSettings() {
+  syncSettingsUI();
+  showScreen('settings');
+}
+function saveSettingsFromUI() {
+  const sv = $('sfxVol'), gq = $('graphicsQual'), sm = $('showMinimap'), sc = $('showCombo');
+  if (sv) SETTINGS.sfxVolume = clamp(parseFloat(sv.value) || 0, 0, 1);
+  if (gq) SETTINGS.graphics = gq.value || 'high';
+  if (sm) SETTINGS.showMinimap = sm.value === 'true';
+  if (sc) SETTINGS.showCombo = sc.value === 'true';
+  saveSettings();
+  applyGraphicsSetting();
+  showScreen(G.state === 'paused' ? 'pause' : null);
 }
 function togglePause() {
   if (G.state === 'playing') { G.state = 'paused'; showScreen('pause'); }
@@ -2716,6 +3131,12 @@ G.debug = {
   fireDroneStrike(wx, wy) { return fireDroneStrike(wx, wy); },
   spawnKey(col) { const P = G.player; return spawnPickup(P.x + 56, P.y, 'key_' + (col || 'ruby'), true); },
   spawnMetalChest(col) { const P = G.player; const c = makeChest(P.x + 84, P.y, col || 'ruby'); G.chests.push(c); return c; },
+  spawnMinion(type) { return spawnMinion(type); },
+  jump() { return triggerJump(); },
+  selectCharacter(id) { return selectCharacter(id); },
+  unlockAllChars() { for (const id of CHAR_IDS) if (!HISTORY.unlockedChars.includes(id)) HISTORY.unlockedChars.push(id); saveHistory(); renderCharGrid(); },
+  setSeedMode(mode, str) { G.seedMode = mode; G.customSeedStr = str || ''; },
+  SETTINGS, HISTORY, CHARACTERS,
   skipGrace() { G.grace = 0; },
   pickOffer(i) { G.modalT = 0; pickUpgrade(i); },
   start() { startGame(); },
@@ -2729,8 +3150,9 @@ G.debug = {
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
   updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest,
-  toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, startDragonFlight, usePotion, useActiveItem, giveItem, nextLevel,
+  pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest, breakMetalChest,
+  toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, triggerJump, startDragonFlight,
+  usePotion, useActiveItem, giveItem, nextLevel, spawnMinion, damageMinion, addCombo, checkBossPhases,
   isSolidTile, walkable,
 };
 
@@ -2762,8 +3184,8 @@ function updateBridges(dt) {
       b.open = b.shift > 0.38;
     }
   }
-  // If player isn't mid-dash and ends up over a retracted lava gap: clutch-land if dash-invul, else sear & bounce safely!
-  const skipCollapse = G.fx && (G.fx.riderT > 0 || G.fx.swap.active || G.fx.drone.active);
+  // If player isn't mid-dash or mid-jump and ends up over a retracted lava gap: clutch-land if dash-invul, else sear & bounce safely!
+  const skipCollapse = (P && (P.z || 0) > 6) || (G.fx && (G.fx.riderT > 0 || G.fx.swap.active || G.fx.drone.active));
   if (P && !P.dead && !skipCollapse && P.dashT <= 0 && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
     const tx = Math.floor((P.x - MARGIN) / T), ty = Math.floor((P.y - MARGIN) / T);
     const bi = M.bridgeMap[ty * M.tw + tx];
@@ -2791,14 +3213,14 @@ function updateBridges(dt) {
 }
 
 function updateEmbers(dt) {
-  if (!G.embers.length) {
-    for (let i = 0; i < 38; i++) {
-      G.embers.push({
-        x: Math.random(), y: Math.random(), v: 0.02 + Math.random() * 0.05,
-        s: 1.5 + Math.random() * 2.5, p: Math.random() * 6, par: 0.25 + Math.random() * 0.75,
-      });
-    }
+  const target = SETTINGS.graphics === 'low' ? 14 : SETTINGS.graphics === 'medium' ? 24 : 38;
+  while (G.embers.length < target) {
+    G.embers.push({
+      x: Math.random(), y: Math.random(), v: 0.02 + Math.random() * 0.05,
+      s: 1.5 + Math.random() * 2.5, p: Math.random() * 6, par: 0.25 + Math.random() * 0.75,
+    });
   }
+  if (G.embers.length > target) G.embers.length = target;
   for (const e of G.embers) {
     e.y -= e.v * dt;
     e.x += Math.sin(e.p * 0.7) * 0.008 * dt;
@@ -2840,6 +3262,7 @@ function update(dt) {
   }
   const worldScale = (fx && fx.chronoT > 0) ? 0.25 : ((fx && fx.drone.active) ? 0.35 : 1);
   const worldDt = dt * worldScale;
+  updateJump(dt);
   updateBridges(worldDt);
   if (G.state !== 'playing') return;
   updatePlayer(dt);
@@ -2849,9 +3272,14 @@ function update(dt) {
   if (G.state !== 'playing') return;
   updateDragon(fx && fx.swap.active ? dt * 1.45 : worldDt);
   if (G.state !== 'playing') return;
+  checkBossPhases();
+  updateMinions(worldDt);
+  if (G.state !== 'playing') return;
   updateFireballsAndHazards(fx && fx.swap.active ? dt : worldDt);
   if (G.state !== 'playing') return;
   updateBullets(dt);
+  updateCombo(dt);
+  updateDashTrail(dt);
   for (const c of G.chests) c.flash = Math.max(0, c.flash - dt);
   G.chestTimer -= dt;
   let openWood = 0;
@@ -3418,14 +3846,26 @@ function drawPlayer(P) {
   const fx = G.fx;
   const riding = fx && fx.riderT > 0 && G.dragon;
   const titan = fx && fx.titanT > 0;
-  let zOff = 0;
+  let zOff = riding ? 0 : (P.z || 0);
   if (riding) {
     const D = G.dragon;
     const mSeg = D.segs[Math.min(D.leader + 2, D.segs.length - 1)] || D.segs[D.leader];
     zOff = (mSeg ? (mSeg.z || 0) : 0) + 26;
   }
-  const sx = P.x + SKX * P.y, sy = SKY * P.y - zOff;
+  const sx = P.x + SKX * P.y, gy = SKY * P.y, sy = gy - zOff;
   const st = G.stats;
+
+  // Glowing Dash & Jump trail orbs
+  if (G.dashTrail.length) {
+    for (let i = 0; i < G.dashTrail.length; i++) {
+      const pt = G.dashTrail[i], a = pt.life / pt.max;
+      const tx = pt.x + SKX * pt.y, ty = SKY * pt.y - 14 - (pt.z || 0);
+      ctx.globalAlpha = a * 0.55;
+      ctx.fillStyle = pt.col;
+      ctx.beginPath(); ctx.arc(tx, ty, 6.5 * a + 1.5, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
 
   if (!riding) {
     for (const af of P.afterimages) {
@@ -3438,13 +3878,15 @@ function drawPlayer(P) {
 
     const cdMax = (fx && fx.grappleT > 0) ? 1.1 : DASH_CD;
     const dashFrac = P.dashCd <= 0 ? 1 : clamp(1 - P.dashCd / cdMax, 0, 1);
+    const shScale = clamp(1 - (P.z || 0) / 140, 0.45, 1);
+    const ch = CHARACTERS[P.charId];
     ctx.strokeStyle = (fx && fx.grappleT > 0)
       ? (dashFrac >= 1 ? 'rgba(65,255,235,0.85)' : 'rgba(65,220,255,0.38)')
-      : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)');
+      : (ch && ch.tint ? ch.tint : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)'));
     ctx.lineWidth = (fx && fx.grappleT > 0) ? 2.6 : 2;
-    ctx.beginPath(); ctx.ellipse(sx, sy + 1, titan ? 26 : 14, titan ? 13 : 7.5, 0, -PI / 2, -PI / 2 + TAU * dashFrac); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(sx, gy + 1, (titan ? 26 : 14) * shScale, (titan ? 13 : 7.5) * shScale, 0, -PI / 2, -PI / 2 + TAU * dashFrac); ctx.stroke();
 
-    drawShadow(sx, sy, titan ? 22 : 10.5, titan ? 11 : 5.2, 0.38);
+    drawShadow(sx, gy, (titan ? 22 : 10.5) * shScale, (titan ? 11 : 5.2) * shScale, 0.38 * shScale);
   } else {
     // Glowing golden Dragon-Rider saddle harness atop the wyrm's neck
     ctx.drawImage(SPR.glowGold, sx - 26, sy - 22, 52, 44);
@@ -3706,6 +4148,29 @@ function drawDroneStrikes() {
   }
 }
 
+function drawMinion(m) {
+  const sx = m.x + SKX * m.y, gy = SKY * m.y, sy = gy - (m.z || 0) - 10;
+  if (!inView(sx, sy, 48)) return;
+  drawShadow(sx, gy, m.r * 0.85, m.r * 0.42, 0.34);
+  if (m.type === 'fire_imp') {
+    ctx.drawImage(SPR.glowFire, sx - 22, sy - 22, 44, 44);
+    ctx.fillStyle = m.flash > 0 ? '#fff' : '#ff5614';
+    ctx.beginPath(); ctx.arc(sx, sy, m.r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#ffe57a'; ctx.lineWidth = 1.6; ctx.stroke();
+  } else {
+    ctx.fillStyle = m.flash > 0 ? '#fff' : '#b82414';
+    ctx.strokeStyle = '#380904'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(sx, sy, m.r * 1.1, m.r * 0.88, 0, 0, TAU); ctx.fill(); ctx.stroke();
+    // Little dragon horns
+    ctx.fillStyle = '#ffe099';
+    ctx.beginPath(); ctx.moveTo(sx - 6, sy - 8); ctx.lineTo(sx - 10, sy - 16); ctx.lineTo(sx - 2, sy - 10); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(sx + 6, sy - 8); ctx.lineTo(sx + 10, sy - 16); ctx.lineTo(sx + 2, sy - 10); ctx.fill();
+  }
+  ctx.fillStyle = '#fff59d';
+  ctx.beginPath(); ctx.arc(sx - 4, sy - 2, 2.3, 0, TAU); ctx.arc(sx + 4, sy - 2, 2.3, 0, TAU); ctx.fill();
+  if (m.hp < m.max) hpBar(sx, sy - m.r - 10, 26, m.hp / m.max, '#ff7840');
+}
+
 function drawWorld() {
   const R = G.R, D = G.dragon, P = G.player;
 
@@ -3746,8 +4211,13 @@ function drawWorld() {
     const sx = s.x + SKX * s.y, sy = SKY * s.y - (s.z || 0) * 0.5;
     if (inView(sx, sy, 85 + (s.z || 0))) items.push([s.y + (s.z || 0) * 6 - s.i * 0.01, s.i === D.leader ? 2 : 1, s]);
   }
+  for (const m of G.minions) {
+    if (!m.alive) continue;
+    const sx = m.x + SKX * m.y, sy = SKY * m.y;
+    if (inView(sx, sy, 50)) items.push([m.y + (m.z || 0) * 2, 5, m]);
+  }
   if (G.fx && G.fx.clone) items.push([G.fx.clone.y, 4, G.fx.clone]);
-  if (P && !P.dead) items.push([G.fx && G.fx.riderT > 0 ? 1e9 : P.y, 3, P]);
+  if (P && !P.dead) items.push([G.fx && G.fx.riderT > 0 ? 1e9 : (P.y + (P.z || 0) * 2), 3, P]);
   items.sort((a, b) => a[0] - b[0]);
 
   let wingsDrawn = false;
@@ -3760,6 +4230,7 @@ function drawWorld() {
     else if (it[1] === 1) drawSegment(it[2], D);
     else if (it[1] === 2) drawHead(it[2], D);
     else if (it[1] === 4) drawClone(it[2]);
+    else if (it[1] === 5) drawMinion(it[2]);
     else drawPlayer(it[2]);
   }
   if (wingZ && !wingsDrawn) drawWings(D);
@@ -3923,7 +4394,7 @@ function renderFirstPerson(ox, oy) {
   const fx = Math.cos(yaw), fy = Math.sin(yaw);
   const rx = -fy, ry = fx;
   const bob = Math.sin(G.fp.bob) * (P.moving ? 3.2 : 0);
-  const EYE_Z = 34 + bob * 0.45;
+  const EYE_Z = 34 + (P.z || 0) + bob * 0.45;
   const NEAR = 8;
   const FOCAL = Math.min(cw, ch) * 0.78;
   const CX = cw * 0.5 + ox * 1.5;
@@ -4095,6 +4566,7 @@ function renderFirstPerson(ox, oy) {
   if (M.braziers) for (const br of M.braziers) pushObj(br.x, br.y, 10, 'brazier', br);
   for (const c of G.chests) pushObj(c.x, c.y, 0, 'chest', c);
   for (const pk of G.pickups) pushObj(pk.x, pk.y, 16 + Math.sin(G.time * 4.5 + pk.phase) * 4, 'pickup', pk);
+  for (const m of G.minions) if (m.alive) pushObj(m.x, m.y, (m.z || 0) + 12, 'minion', m);
   for (const s of D.segs) if (s.alive) pushObj(s.x, s.y, (s.z || 0) + (s.i === D.leader ? 22 : s.dr * 0.78), s.i === D.leader ? 'head' : 'seg', s);
   for (const b of G.bullets) pushObj(b.x, b.y, b.z || 15, 'bullet', b);
   for (const f of G.fireballs) pushObj(f.x, f.y, 18, 'fireball', f);
@@ -4110,6 +4582,16 @@ function renderFirstPerson(ox, oy) {
       const gs = 46 * sc * fl;
       ctx.drawImage(SPR.glowOrange, o.sx - gs * 0.5, o.sy - gs * 0.6, gs, gs);
       ctx.fillStyle = '#362119'; ctx.fillRect(o.sx - 5 * sc, o.sy, 10 * sc, 10 * sc);
+    } else if (o.kind === 'minion') {
+      const m = o.ref, r = clamp(m.r * sc * 1.15, 4, 48);
+      if (m.type === 'fire_imp') ctx.drawImage(SPR.glowFire, o.sx - r * 2, o.sy - r * 2, r * 4, r * 4);
+      ctx.fillStyle = m.flash > 0 ? '#fff' : (m.type === 'fire_imp' ? '#ff5614' : '#b82414');
+      ctx.strokeStyle = '#ffe57a'; ctx.lineWidth = Math.max(1.2, 1.8 * sc);
+      ctx.beginPath(); ctx.arc(o.sx, o.sy, r, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff59d';
+      ctx.beginPath(); ctx.arc(o.sx - r * 0.3, o.sy - r * 0.15, Math.max(1.5, r * 0.18), 0, TAU);
+      ctx.arc(o.sx + r * 0.3, o.sy - r * 0.15, Math.max(1.5, r * 0.18), 0, TAU); ctx.fill();
+      if (m.hp < m.max && sc > 0.2) hpBar(o.sx, o.sy - r - 8, Math.min(48, 28 * sc), m.hp / m.max, '#ff7840');
     } else if (o.kind === 'chest') {
       const c = o.ref;
       const w = (c.locked ? 44 : 40) * sc, h = (c.locked ? 42 : 38) * sc;
@@ -4410,7 +4892,7 @@ function drawOverlay() {
       }
     }
   }
-  if (!drone) {
+  if (!drone && SETTINGS.showMinimap) {
     const mm = G.R.mini, mw = Math.min(170, cw * 0.26), sc = mw / mm.width, mh = mm.height * sc;
     const mx = cw - mw - 12, my = 56;
     ctx.globalAlpha = 0.92; ctx.drawImage(mm, mx, my, mw, mh); ctx.globalAlpha = 1;
@@ -4438,6 +4920,11 @@ function drawOverlay() {
       const z = (it.slot === 'key' || it.slot === 'view' || it.slot === 'anomaly') ? 4.2 : 3;
       ctx.fillRect(x - z / 2, y - z / 2, z, z);
     }
+    for (const m of G.minions) if (m.alive) {
+      const [x, y] = mp(m.x, m.y);
+      ctx.fillStyle = m.type === 'fire_imp' ? '#ffae38' : '#ff4d28';
+      ctx.fillRect(x - 2, y - 2, 4, 4);
+    }
     if (fx && fx.swap.active) {
       for (const t of fx.swap.totems) if (t.alive) {
         const [x, y] = mp(t.x, t.y);
@@ -4464,6 +4951,41 @@ function drawOverlay() {
       }
       ctx.fillStyle = '#6fd0ff'; ctx.fillRect(x - 3, y - 3, 6, 6);
     }
+  }
+
+  // Combo / Style Meter & Live Run Score (when enabled in Settings)
+  if (SETTINGS.showCombo && G.state === 'playing') {
+    const cb = G.combo;
+    // Compact score badge bottom-left
+    ctx.save();
+    ctx.fillStyle = 'rgba(18,8,5,0.78)';
+    ctx.strokeStyle = 'rgba(255,205,115,0.42)'; ctx.lineWidth = 1.4;
+    ctx.fillRect(14, ch - 42, 134, 26);
+    ctx.strokeRect(14, ch - 42, 134, 26);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '900 12px system-ui,sans-serif'; ctx.fillStyle = '#ffe588';
+    ctx.fillText(`⭐ ${Math.round(G.score).toLocaleString()}`, 22, ch - 29);
+
+    if (cb && (cb.count > 0 || cb.meter > 4)) {
+      const bx = 14, by = ch - 68, bw = 134, bh = 18;
+      ctx.fillStyle = 'rgba(12,6,18,0.82)'; ctx.fillRect(bx, by, bw, bh);
+      ctx.fillStyle = cb.col || '#7cf4ff';
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * clamp(cb.meter / 100, 0, 1), bh - 2);
+      ctx.strokeStyle = 'rgba(140,240,255,0.55)'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.textAlign = 'center'; ctx.font = '900 10.5px system-ui,sans-serif';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(`${cb.count} HIT · ×${cb.mult.toFixed(2)}`, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+      if (cb.textT > 0 && cb.text) {
+        ctx.globalAlpha = clamp(cb.textT / 0.45, 0, 1);
+        ctx.font = '900 17px system-ui,sans-serif';
+        ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 3.5;
+        ctx.strokeText(cb.text, bx + bw * 0.5, by - 13);
+        ctx.fillStyle = cb.col || '#ffe066';
+        ctx.fillText(cb.text, bx + bw * 0.5, by - 13);
+      }
+    }
+    ctx.restore();
   }
 
   if (input.joy) {
@@ -4517,10 +5039,13 @@ function render() {
 // ============================================================ input wiring
 function bindInput() {
   window.addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const k = e.key.toLowerCase();
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     input.keys[k] = true;
     if (k === ' ' || k === 'shift') triggerDash();
+    if (k === 'j') triggerJump();
     if (k === 'q') usePotion();
     if (k === 'e') useActiveItem();
     if (k === 'v' && G.state === 'playing') {
@@ -4580,12 +5105,29 @@ function bindInput() {
   $('resumebtn').addEventListener('click', togglePause);
   $('pausebtn').addEventListener('click', togglePause);
   $('mutebtn').addEventListener('click', toggleMute);
+  const sb = $('settingsbtn'); if (sb) sb.addEventListener('click', openSettings);
+  const svb = $('saveSettingsBtn'); if (svb) svb.addEventListener('click', saveSettingsFromUI);
+  const svol = $('sfxVol'), sval = $('sfxVal');
+  if (svol && sval) svol.addEventListener('input', () => { sval.textContent = Math.round((parseFloat(svol.value) || 0) * 100) + '%'; });
+  const dsb = $('dailySeedBtn'), dsd = $('dailySeedDisplay'), sin = $('seedInput');
+  if (dsd) dsd.textContent = getDailyDateStr();
+  if (dsb) dsb.addEventListener('click', () => {
+    G.seedMode = G.seedMode === 'daily' ? 'random' : 'daily';
+    dsb.classList.toggle('active', G.seedMode === 'daily');
+    if (sin && G.seedMode === 'daily') sin.value = '';
+  });
+  if (sin) sin.addEventListener('input', () => {
+    G.customSeedStr = sin.value.trim();
+    G.seedMode = G.customSeedStr ? 'custom' : 'random';
+    if (dsb) dsb.classList.remove('active');
+  });
   const bindAct = (id, fn) => {
     const el = $(id); if (!el) return;
     el.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); initAudio(); fn(); });
     el.addEventListener('click', (e) => { e.stopPropagation(); initAudio(); fn(); });
   };
   bindAct('dashbtn', triggerDash);
+  bindAct('jumpbtn', triggerJump);
   bindAct('potionbtn', usePotion);
   bindAct('itembtn', useActiveItem);
   bindAct('fpbadge', () => { if (G.fp.active) toggleFirstPerson(false); });
@@ -4604,11 +5146,20 @@ function frame(t) {
     avgFrameMs = avgFrameMs * 0.92 + rawMs * 0.08;
     if (maxDpr > 1 && avgFrameMs > 26 && ++slowFrames > 24) { maxDpr = 1; resize(); }
   }
-  try { update(dt); render(); }
-  catch (e) { if (!errShown) { errShown = true; console.error(e); } }
+  try {
+    if (G.hitStopT > 0 && G.state === 'playing') {
+      G.hitStopT = Math.max(0, G.hitStopT - dt);
+      G.shake = Math.max(0, G.shake - 28 * dt);
+    } else {
+      update(dt);
+    }
+    render();
+  } catch (e) { if (!errShown) { errShown = true; console.error(e); } }
 }
-resize();
+applyGraphicsSetting();
 bindInput();
+renderCharGrid();
+syncSettingsUI();
 // build an immediate live world backdrop for the title screen
 newGame(true);
 G.state = 'title';

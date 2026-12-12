@@ -706,9 +706,8 @@
     maxCharges: 3,
     cooldownDuration: 5.0,
     cooldowns: [0, 0, 0],
-    zVelocity: 0,
-    z: 0,
-    isGrounded: true,
+    jumpVelocity: 0,
+    wasGrounded: true, // track ground state from previous frame
     startY: 0,
   };
 
@@ -726,8 +725,8 @@
     const slot = Jump.cooldowns.findIndex((c) => c <= 0);
     Jump.cooldowns[slot] = Jump.cooldownDuration;
 
-    Jump.zVelocity = 480; // upward force
-    Jump.isGrounded = false;
+    Jump.jumpVelocity = 480; // upward impulse
+    Jump.wasGrounded = true; // allow jump (reset each frame)
     Jump.startY = P.y;
 
     sfx('dash');
@@ -748,27 +747,20 @@
       }
     }
 
-    // Apply jump physics to player Y (vertical on screen)
-    if (!Jump.isGrounded) {
-      Jump.zVelocity -= 1100 * dt; // gravity
-      P.y += Jump.zVelocity * dt;
+    // Determine if player is on ground: near startY vertically
+    const onGround = Math.abs(P.y - Jump.startY) < 5;
 
-      // Check if landed back on ground (approximate original level)
-      if (P.y >= Jump.startY - 2) {
-        P.y = Jump.startY;
-        Jump.z = 0;
-        Jump.zVelocity = 0;
-        Jump.isGrounded = true;
-      }
-      // Check if landed back on ground (approximate original level)
-      if (P.y >= Jump.startY - 2) {
-        P.y = Jump.startY;
-        Jump.z = 0;
-        Jump.zVelocity = 0;
-        Jump.isGrounded = true;
-      }
-      updateJumpUI();
+    // If player was in air last frame and is now on ground, reset jump state
+    if (!Jump.wasGrounded && onGround) {
+      Jump.wasGrounded = true;
+      Jump.jumpVelocity = 0;
     }
+
+    // If player was on ground last frame and is now in air, that's a jump initiation
+    // (the actual jump is triggered by the keypress, this just tracks state)
+
+    // Update wasGrounded for next frame
+    Jump.wasGrounded = onGround;
   }
   function updateJumpUI() {
     const box = $('jumpcharges');

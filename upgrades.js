@@ -106,4 +106,108 @@
       desc: '+1 rear-firing shot, +8% bullet speed',
       apply: function (s) { add(s, 'rearShots', 1, 0, 4); mul(s, 'bulletSpeed', 1.08, 100, 1200); } }
   ];
+
+  window.ASCENSION_TIERS = {
+    1: { minLvl: 15, name: 'AWAKENED SLAYER', badge: '🔥 TIER I · LVL 15+' },
+    2: { minLvl: 30, name: 'ASCENDED WARLORD', badge: '👑 TIER II · LVL 30+' },
+    3: { minLvl: 45, name: 'ASTRAL CHAMPION', badge: '🌟 TIER III · LVL 45+' },
+    4: { minLvl: 60, name: 'COSMIC SINGULARITY', badge: '🕳️ TIER IV · LVL 60+' },
+    5: { minLvl: 75, name: 'REALITY BREAKER', badge: '🔮 TIER V · LVL 75+' },
+    6: { minLvl: 90, name: 'TRANSCENDENT DRAGON GOD', badge: '🐉 TIER VI · LVL 90+' },
+  };
+
+  function asc(g) { return (g && g.asc) || {}; }
+  function mkAsc(id, name, emoji, ascTier, desc, fn) {
+    return {
+      id: id, name: name, emoji: emoji, tier: 'asc' + ascTier, ascTier: ascTier,
+      minLvl: ascTier * 15, desc: desc,
+      apply: function (s, g) {
+        var a = asc(g);
+        if (g && g.asc) g.asc.tier = Math.max(g.asc.tier || 0, ascTier);
+        fn(s, a, g);
+      }
+    };
+  }
+
+  window.ASCENSION_UPGRADES = [
+    // ---- TIER I: LEVEL 15+ (Awakened Slayer) ----
+    mkAsc('asc_overclock', 'Overclocked Core', '🔥', 1, '2.5× total weapon damage (breaks 5,000 cap)', function (s, a) { a.mult = (a.mult || 1) * 2.5; }),
+    mkAsc('asc_wyrmbane', 'Wyrm-Bane Rounds', '🩸', 1, '+1.5% segment Max HP true damage per hit', function (s, a) { a.pctHp = Math.min(0.12, (a.pctHp || 0) + 0.015); }),
+    mkAsc('asc_storm_conduit', 'Storm Conduit', '⚡', 1, 'Chain lightning hits ALL segments in 180px @100%', function (s, a) { a.stormConduit = 1; add(s, 'chainLightning', 1, 0, 12); }),
+    mkAsc('asc_exec_proto', 'Execution Protocol', '🎯', 1, 'Instantly shatters segments below 25% HP', function (s, a) { a.execCap = Math.max(a.execCap || 0, 0.25); }),
+    mkAsc('asc_reflect', 'Kinetic Reflection', '🛡️', 1, 'Dash through fireballs to reflect them (10× dmg)', function (s, a) { a.reflect = 1; }),
+    mkAsc('asc_thermal', 'Thermal Detonator', '🔥', 1, 'Every 5th hit on a scale triggers 4× magma blast', function (s, a) { a.thermal = 1; }),
+    mkAsc('asc_phantom_blades', 'Twin Phantom Blades', '⚔️', 1, '+2 wide spectral blades slicing for 3× dmg', function (s, a) { a.phantomBlades = Math.min(8, (a.phantomBlades || 0) + 2); }),
+    mkAsc('asc_afterburner', 'Afterburner Boots', '💨', 1, 'Moving at top speed grants +100% Momentum Damage', function (s, a) { a.afterburner = (a.afterburner || 0) + 1; mul(s, 'moveSpeed', 1.08, 60, 330); }),
+    mkAsc('asc_permafrost', 'Permafrost Shatter', '🧊', 1, 'Slowed dragon segments take 2.2× brittle crit dmg', function (s, a) { a.permafrost = 1; add(s, 'slowPct', 0.1, 0, 0.5); }),
+    mkAsc('asc_resonance', 'Relic Resonance', '💎', 1, '+12% multiplicative damage per owned upgrade', function (s, a) { a.resonance = (a.resonance || 0) + 0.12; }),
+
+    // ---- TIER II: LEVEL 30+ (Ascended Warlord) ----
+    mkAsc('asc_sovereign', 'Sovereign Multiplier', '👑', 2, '4× Ascension Damage + golden warlord aura', function (s, a) { a.mult = (a.mult || 1) * 4; }),
+    mkAsc('asc_meteor', 'Meteor Volley', '☄️', 2, 'Every 8 shots drops a sky-meteor on dragon (15× dmg)', function (s, a) { a.meteor = 1; }),
+    mkAsc('asc_arsenal', 'Floating Arsenal', '⚔️', 2, '+2 floating cannons auto-fire beside your stickman', function (s, a) { a.cannons = Math.min(4, (a.cannons || 0) + 2); }),
+    mkAsc('asc_hypercrit', 'Hyper-Crit Engine', '⚡', 2, '+35% crit; >100% crit triggers 4× Super-Crits!', function (s, a) { a.hyperCrit = 1; a.bonusCrit = (a.bonusCrit || 0) + 0.35; }),
+    mkAsc('asc_tectonic', 'Tectonic Stomp', '🌋', 2, 'Landing from a jump unleashes 8% max-HP shockwave', function (s, a) { a.tectonic = 1; }),
+    mkAsc('asc_crimson_ovl', 'Crimson Overload', '🧛', 2, 'Over-healing stacks +3% damage boost per second', function (s, a) { a.crimsonOvl = 1; add(s, 'lifestealPct', 0.04, 0, 1); }),
+    mkAsc('asc_rail_ovd', 'Railgun Overdrive', '🌀', 2, 'Piercing shots gain +45% damage per scale pierced', function (s, a) { a.railOvd = (a.railOvd || 0) + 0.45; add(s, 'pierce', 2, 0, 25); }),
+    mkAsc('asc_fire_absorb', 'Dragonfire Absorber', '🔥', 2, 'Near lava hazards supercharges gun for 3× burn DPS', function (s, a) { a.fireAbsorb = 1; add(s, 'burnDps', 15, 0, 400); }),
+    mkAsc('asc_weakpoint', 'Weakpoint Scanner', '🎯', 2, 'Marks a golden dragon scale for 6× damage (jumps)', function (s, a) { a.weakpoint = 1; }),
+    mkAsc('asc_aegis_nova', 'Aegis Nova', '🛡️', 2, 'Shield break blasts 12% of dragon remaining HP', function (s, a) { a.aegisNova = 1; add(s, 'shieldMax', 45, 0, 600); }),
+
+    // ---- TIER III: LEVEL 45+ (Astral Champion) ----
+    mkAsc('asc_starforge', 'Starforge Multiplier', '🌟', 3, '8× Ascension Damage + starlight crit shockwaves', function (s, a) { a.mult = (a.mult || 1) * 8; a.starCrit = 1; }),
+    mkAsc('asc_gravity', 'Gravity Well Shot', '🌌', 3, 'Every 6th shot pulls a void pulse hitting 3×', function (s, a) { a.gravity = 1; }),
+    mkAsc('asc_ion_rail', 'Orbital Ion Rail', '⚡', 3, 'Auto sky-laser strikes dragon head every 4s', function (s, a) { a.ionRail = 1; }),
+    mkAsc('asc_supernova', 'Supernova Burn', '🔥', 3, 'Burn spreads to neighbors & doubles DPS/sec', function (s, a) { a.supernova = 1; add(s, 'burnDps', 25, 0, 400); }),
+    mkAsc('asc_echo', 'Astral Echo', '🪞', 3, 'Starlight twin behind you mirrors shots @75%', function (s, a) { a.echo = 1; }),
+    mkAsc('asc_comet_dash', 'Comet Dash', '☄️', 3, 'Dashing leaves a blazing rift melting dragon scales', function (s, a) { a.cometDash = 1; }),
+    mkAsc('asc_swarm', 'Lock-On Swarm', '🎯', 3, 'Auto-fires 3 lock-on star seekers/sec at dragon', function (s, a) { a.swarm = 1; }),
+    mkAsc('asc_chrono_strike', 'Chrono-Strike', '⏳', 3, 'S+ Style Rank slows dragon 15% & +50% fire rate', function (s, a) { a.chronoStrike = 1; }),
+    mkAsc('asc_vault_mastery', 'Vault Mastery', '💎', 3, 'Every chest opened adds +25% multiplicative dmg', function (s, a) { a.vaultMastery = (a.vaultMastery || 0) + 0.25; }),
+    mkAsc('asc_fortress', 'Astral Fortress', '🛡️', 3, '+35% damage reduction & 2× shield recharge', function (s, a) { a.fortress = 1; add(s, 'shieldMax', 60, 0, 600); }),
+
+    // ---- TIER IV: LEVEL 60+ (Cosmic Singularity) ----
+    mkAsc('asc_singularity', 'Singularity Core', '🕳️', 4, '16× Ascension Damage + miniature void bursts', function (s, a) { a.mult = (a.mult || 1) * 16; a.voidBurst = 1; }),
+    mkAsc('asc_horizon', 'Event Horizon', '🌌', 4, 'Dragon scales within 220px lose 2.5% Max HP/sec', function (s, a) { a.horizon = Math.min(0.12, (a.horizon || 0) + 0.025); }),
+    mkAsc('asc_pulsar', 'Pulsar Beam', '⚡', 4, 'Every 3s fires instant piercing cosmic laser (0 lag)', function (s, a) { a.pulsar = 1; }),
+    mkAsc('asc_extinction', 'Chain Extinction', '💥', 4, 'Killing a scale blasts 2 neighbors for 50% Max HP', function (s, a) { a.extinction = 1; }),
+    mkAsc('asc_quasar', 'Quasar Crits', '🌠', 4, 'Super-Crits upgrade into 10× Mega-Crits!', function (s, a) { a.quasar = 1; a.hyperCrit = 1; a.bonusCrit = (a.bonusCrit || 0) + 0.25; }),
+    mkAsc('asc_void_phase', 'Void Phase', '🛡️', 4, '3rd jump grants 1.5s phase-invul + 2× air dmg', function (s, a) { a.voidPhase = 1; }),
+    mkAsc('asc_antimatter', 'Antimatter Shells', '🔥', 4, 'Explosions deal 2× true splash & erase fireballs', function (s, a) { a.antimatter = 1; add(s, 'explosiveRadius', 45, 0, 240); }),
+    mkAsc('asc_binary_stars', 'Binary Stars', '⚔️', 4, '2 miniature suns orbit you, scorching everything', function (s, a) { a.binaryStars = 1; }),
+    mkAsc('asc_quantum_pierce', 'Quantum Pierce', '🎯', 4, 'Bullets wrap around once to hit again @2× dmg', function (s, a) { a.quantumPierce = 1; }),
+    mkAsc('asc_endless', 'Endless Scaling', '👑', 4, 'Total DPS multiplies ×1.15 on every level cleared', function (s, a) { a.endless = (a.endless || 0) + 0.15; }),
+
+    // ---- TIER V: LEVEL 75+ (Reality Breaker) ----
+    mkAsc('asc_reality', 'Reality Rift', '🔮', 5, '35× Ascension Damage + prismatic reality arcs', function (s, a) { a.mult = (a.mult || 1) * 35; }),
+    mkAsc('asc_l_singularity', 'Lightning Singularity', '⚡', 5, 'Hits link head-to-tail across ALL living scales', function (s, a) { a.lSingularity = 1; }),
+    mkAsc('asc_time_fracture', 'Time Fracture', '⏳', 5, 'Every 10s freezes enemy fireballs 2s + 3× dmg', function (s, a) { a.timeFracture = 1; }),
+    mkAsc('asc_dim_collapse', 'Dimensional Collapse', '🌋', 5, 'Boss phase transitions strip 15% dragon Max HP', function (s, a) { a.dimCollapse = 1; }),
+    mkAsc('asc_mirror_legion', 'Mirror Legion', '🪞', 5, '2 prismatic clones fire synchronized beams', function (s, a) { a.mirrorLegion = 1; }),
+    mkAsc('asc_cataclysm', 'Cataclysmic Execute', '💥', 5, 'Shatters <40% HP & ripples 20% excess to head', function (s, a) { a.execCap = Math.max(a.execCap || 0, 0.4); a.cataclysm = 1; }),
+    mkAsc('asc_inf_ignite', 'Infinite Ignition', '🔥', 5, 'Burns never expire & compound +10% every sec', function (s, a) { a.infIgnite = 1; add(s, 'burnDps', 35, 0, 400); }),
+    mkAsc('asc_anchor', 'Immortal Anchor', '🛡️', 5, '+1 revive; refreshes every 5 levels + 4s invul', function (s, a) { a.anchor = 1; add(s, 'reviveCharges', 1, 0, 6); }),
+    mkAsc('asc_omniscient', 'Omniscient Targeting', '🎯', 5, 'Every volley also strikes head + 2 scales at once', function (s, a) { a.omniscient = 1; }),
+    mkAsc('asc_mythic_ovd', 'Mythic Overdrive', '💎', 5, 'Permanently doubles all owned Mythic relics!', function (s, a, g) {
+      a.mythicOvd = 1;
+      if (g && g.picks) {
+        for (var i = 0; i < window.UPGRADES.length; i++) {
+          var u = window.UPGRADES[i];
+          if (u.tier === 'mythic' && g.picks[u.id] > 0) u.apply(s, g);
+        }
+      }
+    }),
+
+    // ---- TIER VI: LEVEL 90+ (Transcendent Dragon God) ----
+    mkAsc('asc_dragon_god', 'Dragon-God Ascension', '🐉', 6, '100× Ascension Damage + divine golden wings', function (s, a) { a.mult = (a.mult || 1) * 100; }),
+    mkAsc('asc_apocalypse', 'Apocalypse Rain', '☄️', 6, 'Continuous golden starfalls strike dragon on move', function (s, a) { a.apocalypse = 1; }),
+    mkAsc('asc_world_ender', 'World-Ender Beam', '⚡', 6, 'Channels piercing divine sunbeam while firing!', function (s, a) { a.worldEnder = 1; }),
+    mkAsc('asc_annihilation', 'Cosmic Annihilation', '🌌', 6, 'Every 15 hits deals 8% of dragon remaining HP!', function (s, a) { a.annihilation = 1; }),
+    mkAsc('asc_god_flow', 'Sovereign Flow', '👑', 6, 'Unlocks GOD Rank (+35% spd, +50% RoF, 2× dmg)', function (s, a) { a.godFlow = 1; }),
+    mkAsc('asc_primordial', 'Primordial Flame', '🔥', 6, 'Turns dragon fireballs into friendly homing blasts', function (s, a) { a.primordial = 1; }),
+    mkAsc('asc_pantheon', 'Pantheon Blades', '⚔️', 6, '6 divine swords intercept fireballs & cleave boss', function (s, a) { a.pantheon = 1; }),
+    mkAsc('asc_eternal_dom', 'Eternal Dominion', '⏳', 6, 'All Anomalies last 2× longer & deal 3× damage', function (s, a) { a.eternalDom = 1; }),
+    mkAsc('asc_divinity', 'Divinity Shield', '🛡️', 6, '100% shield in 2s + blocked hits fire 5× beam', function (s, a) { a.divinity = 1; add(s, 'shieldMax', 120, 0, 600); }),
+    mkAsc('asc_infinity', 'Infinity Spiral', '♾️', 6, '+50% multiplicative damage per level cleared 90+', function (s, a) { a.infinity = (a.infinity || 0) + 0.5; })
+  ];
 })();

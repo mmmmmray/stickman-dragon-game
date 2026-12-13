@@ -9,6 +9,14 @@ function mulberry32(a) {
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 function shuf(a, rng) { for (let i = a.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0, t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function fmtNum(n) {
+  const v = Math.abs(n);
+  if (v >= 1e12) return (n / 1e12).toFixed(1) + 'T';
+  if (v >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (v >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (v >= 1e4) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
 
 // World (x,y,z) -> pseudo-3D oblique screen (x + SKX*y, SKY*y - z)
 const T = 28, HW = 28, S = 112, DEPTH = 38, SKX = 0.3, SKY = 0.55, MARGIN = 10, PR = 9, SEG_R = 20, HEAD_R = 25, CHEST_R = 22;
@@ -25,9 +33,11 @@ const LEVEL_THEMES = [
 ];
 function levelCfg(lvl) {
   const n = Math.max(1, lvl | 0), k = n - 1, theme = LEVEL_THEMES[k % LEVEL_THEMES.length];
+  const hpMult = n <= 3 ? (1 + k * 0.62 + Math.max(0, k - 1) * 0.18)
+    : (n <= 15 ? 2.42 * Math.pow(1.62, n - 3) : 2.42 * Math.pow(1.62, 12) * Math.pow(1.18, n - 15));
   return {
     level: n, name: n <= 3 ? theme.name : `ABYSSAL WYRM ${n}`, paletteIdx: k % LEVEL_THEMES.length, theme,
-    segs: Math.min(84, 49 + k * 7), hpMult: n <= 3 ? (1 + k * 0.62 + Math.max(0, k - 1) * 0.18) : (2.42 * Math.pow(1.62, n - 3)),
+    segs: Math.min(84, 49 + k * 7), hpMult,
     speedMult: Math.min(1.62, 1 + k * 0.11), dmgMult: 1 + k * 0.2, flightUnlock: Math.min(0.88, 0.72 + k * 0.05),
     flightCdMult: Math.max(0.5, 1 - k * 0.11), fireballCdMult: Math.max(0.45, 1 - k * 0.12),
     fireballCount: Math.min(5, 1 + Math.floor(k * 0.85)), frenzyFireballs: Math.min(7, 3 + k),
@@ -62,13 +72,15 @@ const ITEMS = {
   mirror_orb: { id: 'mirror_orb', name: 'Mirror Rift', emoji: '🪞', slot: 'anomaly', minLvl: 4, col: '#d58cff', glow: 'glowPurple', desc: '12s flipped dimension + 2× damage!' },
   rider_orb: { id: 'rider_orb', name: 'Wyrm Saddle', emoji: '🐉', slot: 'anomaly', minLvl: 5, col: '#ff6a46', glow: 'glowRuby', desc: '11s ride the dragon & blast scales point-blank!' },
   swap_orb: { id: 'swap_orb', name: 'Soul-Swap Relic', emoji: '🔥', slot: 'anomaly', minLvl: 6, col: '#ffe04d', glow: 'glowGold', desc: '11s BE THE DRAGON & roast ⛩️ Shrines for relics!' },
+  poison_orb: { id: 'poison_orb', name: 'Venom Blight', emoji: '☠️', slot: 'hazard', minLvl: 1, col: '#7cff3a', glow: 'glowGreen', desc: 'AVOID! -30% dmg & -20% spd for 7.5s (shoot 3× to purify!)' },
+  cursed_chalice: { id: 'cursed_chalice', name: 'Cursed Chalice', emoji: '🩸', slot: 'hazard', minLvl: 10, col: '#ff2b6e', glow: 'glowRuby', desc: 'RISK! Drains 35% HP for 10s of 2× damage!' },
 };
 const TACTICAL_IDS = ['bomb', 'frost_nova', 'fury_elixir'];
 const ANOMALY_ORB_IDS = ['chrono_orb', 'clone_orb', 'titan_orb', 'grapple_orb', 'drone_orb', 'mirror_orb', 'rider_orb', 'swap_orb'];
 const unlockedAnomalies = (lvl) => ANOMALY_ORB_IDS.filter((id) => (ITEMS[id].minLvl || 1) <= Math.max(1, lvl | 0));
 const signatureOrbForLevel = (lvl) => ({ 1: 'chrono_orb', 2: 'titan_orb', 3: 'grapple_orb', 4: 'drone_orb', 5: 'rider_orb' })[lvl] || 'swap_orb';
 
-// ============================================================ stats
+// ============================================================ stats & ascension state
 const DEFAULT_STATS = () => ({
   maxHp: 100, moveSpeed: 150, fireRate: 2.5, damage: 10, bulletSpeed: 520, range: 420,
   multishot: 1, spreadDeg: 10, pierce: 0, bounces: 0, critChance: 0.05, critMult: 2,
@@ -102,6 +114,16 @@ const FALLBACK_UPGRADES = [
   { id: 'fb_multi', name: 'Twin Shot', emoji: '🔱', desc: '+1 bullet', apply: (s) => { s.multishot += 1; } },
 ];
 const getUpgrades = () => (Array.isArray(window.UPGRADES) && window.UPGRADES.length >= 2 ? window.UPGRADES : FALLBACK_UPGRADES);
+const getAscUpgrades = (lvl) => (Array.isArray(window.ASCENSION_UPGRADES) ? window.ASCENSION_UPGRADES.filter((u) => lvl >= u.minLvl) : []);
+const findUpgradeById = (id) => getUpgrades().find((x) => x.id === id) || (Array.isArray(window.ASCENSION_UPGRADES) && window.ASCENSION_UPGRADES.find((x) => x.id === id)) || null;
+function makeDefaultAsc() {
+  return {
+    tier: 0, mult: 1, pctHp: 0, execCap: 0, bonusCrit: 0, phantomBlades: 0, afterburner: 0, resonance: 0,
+    cannons: 0, railOvd: 0, vaultMastery: 0, horizon: 0, endless: 0, infinity: 0,
+    levelMult: 1, vaultBonus: 1, crimsonStack: 0, shotCount: 0, hitCount: 0, weakSeg: -1,
+    ionCd: 4, swarmCd: 0.35, pulsarCd: 3, fracCd: 10, fracT: 0, apocCd: 0.45, cannonCd: 0.32, beamCd: 0, voidPhaseT: 0,
+  };
+}
 
 // ============================================================ audio & gradients
 let AC = null, muted = false, lastSfx = {}, noiseBuf = null;
@@ -173,6 +195,8 @@ const SFX_SPEC = {
   eclipse: () => { tone(140, 0.55, 'sine', 0.08, 55); noise(0.32, 0.05); },
   titan: () => { tone(110, 0.35, 'sawtooth', 0.09, 220); tone(75, 0.35, 'triangle', 0.08, 45, 0.06); },
   swap: () => [330, 495, 660, 990].forEach((f, i) => tone(f, 0.14, 'sawtooth', 0.06, null, i * 0.05)),
+  poison: () => { tone(240, 0.22, 'sawtooth', 0.075, 95); tone(190, 0.28, 'triangle', 0.06, 72, 0.08); },
+  purify: () => { tone(660, 0.1, 'sine', 0.06, 1320); tone(990, 0.14, 'triangle', 0.06, 1760, 0.05); },
 };
 function sfx(name) {
   if (muted || !AC || !SFX_SPEC[name]) return;
@@ -419,11 +443,12 @@ const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
   chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
-  parts: [], texts: [], arcs: [], rings: [], embers: [],
-  opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], offers: null, shake: 0, flash: 0,
-  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, minionTimer: 8, segDropCounter: 0, farTimer: 0,
+  parts: [], texts: [], arcs: [], rings: [], beams: [], embers: [],
+  opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], ascDeck: [], offers: null, shake: 0, flash: 0,
+  cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, poisonTimer: 6.5, minionTimer: 8, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, score: 0, seed: 0, seedMode: 'random', customSeedStr: '', banner: '', bannerT: 0,
-  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(), debug: {},
+  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), asc: makeDefaultAsc(),
+  fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(), debug: {},
 };
 try { const bl = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); G.bestLevel = HISTORY.bestLevel = Math.max(bl, HISTORY.bestLevel || 1); } catch (e) { /* ignore */ }
 window.__game = G;
@@ -444,6 +469,7 @@ function addPart(p) {
   G.parts.push(p);
 }
 function addArc(x1, y1, z1, x2, y2, z2) { if (G.arcs.length >= arcLimit()) G.arcs.shift(); G.arcs.push({ x1, y1, z1: z1 || 0, x2, y2, z2: z2 || 0, life: 0.18, seed: Math.random() * 100 }); }
+function addBeam(x1, y1, x2, y2, col, w, life) { if (G.beams.length >= 12) G.beams.shift(); G.beams.push({ x1, y1, x2, y2, col: col || '#9ef5ff', w: w || 7, life: life || 0.24, max: life || 0.24 }); }
 function addRing(x, y, r, max, life, col, throttle) {
   if (throttle) { const now = performance.now(); if (now - lastRingAt < 50 && G.rings.length >= 3) return; lastRingAt = now; }
   if (G.rings.length >= ringLimit()) G.rings.shift();
@@ -498,22 +524,29 @@ function newGame(isPreview, carryOver) {
   }
   walk = walk || bestWalk;
   const stats = prevP ? prevP.stats : DEFAULT_STATS();
+  const prevAsc = carryOver && G.asc ? G.asc : makeDefaultAsc();
+  if (carryOver) {
+    if (prevAsc.endless > 0) prevAsc.levelMult *= (1 + prevAsc.endless);
+    if (prevAsc.infinity > 0 && G.level >= 90) prevAsc.levelMult *= (1 + prevAsc.infinity);
+    if (prevAsc.anchor && G.level % 5 === 0) stats.reviveCharges = Math.min(6, Math.max(stats.reviveCharges, 1));
+    prevAsc.weakSeg = -1; prevAsc.crimsonStack = 0;
+  }
   const P = {
     x: nodeX(M, pStart), y: nodeY(M, pStart), z: 0, vz: 0, jumpCd: [0, 0, 0],
     hp: prevP ? Math.min(stats.maxHp, Math.max(prevP.hp + stats.maxHp * 0.35, stats.maxHp * 0.65)) : stats.maxHp,
     shield: prevP ? stats.shieldMax : 0, stats, invul: 1.2, aim: 0, charId: prevP ? prevP.charId : (HISTORY.activeChar || 'default'),
     fireCd: 0.4, walk: 0, moving: false, face: 1, lastHit: -99, flash: 0, orbA: 0, hurtT: 0, dead: false, muzzle: 0, lastDirX: 1, lastDirY: 0,
-    dashCd: 0, dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [], adrenalineT: 0, furyT: 0, stepDustT: 0,
+    dashCd: 0, dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [], adrenalineT: 0, furyT: 0, poisonT: 0, curseFuryT: 0, stepDustT: 0,
     potions: prevP ? Math.min(ITEMS.potion.max, prevP.potions + 1) : 1, itemId: prevP ? prevP.itemId : null, itemCount: prevP ? prevP.itemCount : 0,
     keys: { ruby: 0, cobalt: 0, emerald: 0 },
   };
   if (!prevP) applyCharStats(P, P.charId);
   Object.assign(G, {
     player: P, stats: P.stats, time: 0, chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
-    parts: [], texts: [], arcs: [], rings: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
-    picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], offers: null, shake: 0, flash: 0,
-    kills: 0, dmgDealt: 0, grace: carryOver ? 3.5 : 4.5, bossPhase: 1, hitStopT: 0, chestTimer: 17, pickupTimer: 11, minionTimer: 8,
-    segDropCounter: 0, farTimer: 0, won: false, combo: makeDefaultCombo(), synergies: carryOver ? (G.synergies || {}) : {},
+    parts: [], texts: [], arcs: [], rings: [], beams: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
+    picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], ascDeck: carryOver ? (G.ascDeck || []) : [], offers: null, shake: 0, flash: 0,
+    kills: 0, dmgDealt: 0, grace: carryOver ? 3.5 : 4.5, bossPhase: 1, hitStopT: 0, chestTimer: 17, pickupTimer: 11, poisonTimer: 6.5, minionTimer: 8,
+    segDropCounter: 0, farTimer: 0, won: false, combo: makeDefaultCombo(), synergies: carryOver ? (G.synergies || {}) : {}, asc: prevAsc,
     fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(),
   });
   if ($('fpbadge')) $('fpbadge').classList.remove('on'); if ($('fxbadge')) $('fxbadge').classList.remove('on');
@@ -532,14 +565,17 @@ function newGame(isPreview, carryOver) {
   const totalHpMult = cfg.hpMult * lcfg.hpMult;
   for (let i = 0; i < segCount; i++) {
     const head = i === 0, hp = Math.round((head ? HEAD_HP : BODY_HP) * totalHpMult);
-    D.segs.push({ i, x: D.x, y: D.y, z: 0, vx: 0, vy: 0, hp, max: hp, r: head ? HEAD_R : SEG_R, dr: head ? HEAD_R + 4 : (i > segCount - 10 ? lerp(SEG_R + 1, SEG_R * 0.56, (i - (segCount - 10)) / 9) : SEG_R + 1.5), flash: 0, burnT: 0, burnDps: 0, burnAcc: 0, orbCd: 0, alive: true, col: head ? 0 : (Math.floor((i - 1) / 4) % 2 === 0 ? 1 : 0), ang: 0 });
+    D.segs.push({ i, x: D.x, y: D.y, z: 0, vx: 0, vy: 0, hp, max: hp, r: head ? HEAD_R : SEG_R, dr: head ? HEAD_R + 4 : (i > segCount - 10 ? lerp(SEG_R + 1, SEG_R * 0.56, (i - (segCount - 10)) / 9) : SEG_R + 1.5), flash: 0, burnT: 0, burnDps: 0, burnAcc: 0, orbCd: 0, hits: 0, alive: true, col: head ? 0 : (Math.floor((i - 1) / 4) % 2 === 0 ? 1 : 0), ang: 0 });
     D.totalMax += hp;
   }
   G.dragon = D; updateSegPositions(D, 0.016, true); G.chestSpots = chestSpots(M);
   placeInitialChests(rng); placeInitialPickups(rng); G.cam.x = P.x + SKX * P.y; G.cam.y = SKY * P.y - 10;
   renderUpgradeChips(); renderKeyRing();
   if ($('tick-flight')) $('tick-flight').style.left = Math.round(lcfg.flightUnlock * 100) + '%';
-  banner(carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}${M.bridges && M.bridges.length ? ' · ⚠️ SHIFTING BRIDGES (DASH GAPS!)' : ''}` : 'Find 🔑 keys for armored vaults — dragon awakens soon!', 3);
+  const ascTier = G.level >= 15 && G.level % 15 === 0 && G.level <= 90 ? G.level / 15 : 0;
+  const ascInfo = ascTier && window.ASCENSION_TIERS && window.ASCENSION_TIERS[ascTier];
+  if (ascInfo && carryOver) { G.pending++; G.pendingQueue.push(3); }
+  banner(ascInfo ? `✨ ASCENSION TIER ${ascTier} UNLOCKED: ${ascInfo.name}!` : (carryOver ? `🔥 LEVEL ${G.level}: ${lcfg.name}${M.bridges && M.bridges.length ? ' · ⚠️ SHIFTING BRIDGES (DASH GAPS!)' : ''}` : 'Find 🔑 keys for armored vaults — avoid ☠️ Poison Orbs!'), 3.2);
 }
 
 function chestSpots(M) {
@@ -593,6 +629,7 @@ function spawnChest() {
 function openChest(ch) {
   const i = G.chests.indexOf(ch); if (i < 0) return;
   G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push(1); G.farTimer += 3.5; addCombo('chest', 60);
+  if (G.asc && G.asc.vaultMastery > 0) G.asc.vaultBonus *= (1 + G.asc.vaultMastery);
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
   addText(ch.x, ch.y, '🧰 OPENED!', '#ffe46b', 18); addRing(ch.x, ch.y, 8, 82, 0.45, '255,224,100'); shake(4.5); sfx('chest');
   if (G.opened % 3 === 0) spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
@@ -602,6 +639,7 @@ function crackVault(ch, smashed) {
   const kc = KEY_COLORS[ch.keyColor] || KEY_COLORS.ruby;
   if (!smashed) { if (!G.player || !G.player.keys || (G.player.keys[ch.keyColor] || 0) <= 0) return false; G.player.keys[ch.keyColor]--; renderKeyRing(); }
   G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push(2); G.farTimer += 4.5;
+  if (G.asc && G.asc.vaultMastery > 0) G.asc.vaultBonus *= (1 + G.asc.vaultMastery);
   addCombo('vault', smashed ? 200 : 180); triggerHitStop(smashed ? 0.05 : 0.04);
   burst(ch.x, ch.y, 20, smashed ? 52 : 48, [kc.col, kc.hi, '#fff', ...(smashed ? ['#ffbe4a'] : []), '#ffe066'], smashed ? 270 : 260, 1, smashed ? 4.2 : 4, 300, true);
   addText(ch.x, ch.y, smashed ? `🦖 ${kc.name.toUpperCase()} VAULT SMASHED! MYTHIC 2×` : `👑 ${kc.name.toUpperCase()} VAULT! MYTHIC 2× RELIC`, smashed ? '#ffe066' : kc.col, 19);
@@ -681,12 +719,18 @@ function checkBossPhases() {
   const D = G.dragon; if (!D || !D.totalMax || G.grace > 0) return;
   let sum = 0; for (const s of D.segs) if (s.alive) sum += s.hp;
   const frac = sum / D.totalMax;
+  const doCollapse = () => {
+    if (!G.asc || !G.asc.dimCollapse) return;
+    addRing(D.x, D.y, 16, 220, 0.65, '230,115,255');
+    for (const s of D.segs) if (s.alive) damageSeg(s, s.max * 0.15, { col: '#e68aff', quiet: true, noSteal: true });
+    addText(D.x, D.y - 36, '🌋 DIMENSIONAL COLLAPSE -15%!', '#e68aff', 18);
+  };
   if (G.bossPhase < 2 && frac <= 0.7) {
     G.bossPhase = 2; banner('🔥 PHASE 2 — THE WYRM ENRAGES!', 2.4); sfx('roar'); shake(9); triggerHitStop(0.05);
-    addRing(D.x, D.y, 12, 165, 0.55, '255,190,65'); D.fireballCd = Math.max(2, D.fireballCd * 0.8); spawnMinion('hatchling');
+    addRing(D.x, D.y, 12, 165, 0.55, '255,190,65'); D.fireballCd = Math.max(2, D.fireballCd * 0.8); spawnMinion('hatchling'); doCollapse();
   } else if (G.bossPhase < 3 && frac <= 0.35) {
     G.bossPhase = 3; banner('💀 FINAL PHASE — DESPERATE FURY!', 2.5); sfx('roar'); shake(13); triggerHitStop(0.06);
-    addRing(D.x, D.y, 14, 195, 0.62, '255,90,45'); D.fireballCd = Math.max(1.5, D.fireballCd * 0.75); spawnMinion('hatchling'); spawnMinion('fire_imp');
+    addRing(D.x, D.y, 14, 195, 0.62, '255,90,45'); D.fireballCd = Math.max(1.5, D.fireballCd * 0.75); spawnMinion('hatchling'); spawnMinion('fire_imp'); doCollapse();
   }
 }
 
@@ -695,10 +739,11 @@ function triggerJump() {
   const P = G.player, fx = G.fx; if (!P || P.dead || G.state !== 'playing' || (fx && (fx.riderT > 0 || fx.drone.active || fx.swap.active))) return false;
   const slot = P.jumpCd.findIndex((c) => c <= 0); if (slot < 0) return false;
   P.jumpCd[slot] = JUMP_CD; P.airJumps = (P.z > 1 ? (P.airJumps || 1) : 0) + 1; P.vz = 360; if (P.z < 2) P.z = 3;
+  if (P.airJumps >= 3 && G.asc && G.asc.voidPhase) { P.invul = Math.max(P.invul, 1.5); G.asc.voidPhaseT = 1.5; addRing(P.x, P.y, 8, 95, 0.4, '195,115,255'); }
   const left = P.jumpCd.filter((c) => c <= 0).length;
   sfx('jump'); addCombo('jump', 14); addDashTrail(P.x, P.y, P.z, '#9cf4ff');
   burst(P.x, P.y, P.z + 4, 16, ['#9cf4ff', '#fff', '#38b8ff'], 155, 0.36, 2.8, 200, true); addRing(P.x, P.y, 4, 38, 0.26, '140,245,255');
-  addText(P.x, P.y - 34, P.airJumps >= 3 ? '🦘 TRIPLE JUMP!' : P.airJumps === 2 ? `🦘 DOUBLE JUMP! (${left})` : `🦘 JUMP! (${left})`, P.airJumps >= 3 ? '#ffe066' : '#9cf4ff', P.airJumps >= 2 ? 16 : 14);
+  addText(P.x, P.y - 34, P.airJumps >= 3 ? (G.asc && G.asc.voidPhase ? '🛡️ VOID PHASE 3×!' : '🦘 TRIPLE JUMP!') : P.airJumps === 2 ? `🦘 DOUBLE JUMP! (${left})` : `🦘 JUMP! (${left})`, P.airJumps >= 3 ? '#ffe066' : '#9cf4ff', P.airJumps >= 2 ? 16 : 14);
   updateHUD(true); return true;
 }
 function updateJump(dt) {
@@ -724,6 +769,10 @@ function updateJump(dt) {
     }
   }
   burst(P.x, P.y, 2, 10, ['#d8c4a8', '#7cf4ff'], 95, 0.28, 2.4, 180, false);
+  if (G.asc && G.asc.tectonic && G.dragon) {
+    addRing(P.x, P.y, 10, 150, 0.42, '255,140,40'); shake(5); sfx('boom');
+    for (const s of G.dragon.segs) if (s.alive && (s.x - P.x) ** 2 + (s.y - P.y) ** 2 <= 165 * 165) damageSeg(s, s.max * 0.08, { col: '#ff9a38', label: '🌋' });
+  }
 }
 
 function exitExclusiveModes(keep) {
@@ -751,27 +800,27 @@ function toggleFirstPerson(force) {
 
 function triggerAnomaly(id) {
   const fx = G.fx, P = G.player, D = G.dragon, M = G.M; if (!P || !D || !M) return false;
-  const k = id.replace('_orb', '');
-  if (k === 'chrono') { fx.chronoT = 10; sfx('chrono'); banner('⏳ BULLET-TIME! (10s — WORLD AT 25% SPEED!)', 2.2); addRing(P.x, P.y, 8, 130, 0.45, '95,215,255'); return true; }
+  const k = id.replace('_orb', ''), dm = (G.asc && G.asc.eternalDom) ? 2 : 1;
+  if (k === 'chrono') { fx.chronoT = 10 * dm; sfx('chrono'); banner(`⏳ BULLET-TIME! (${10 * dm}s — WORLD AT 25% SPEED!)`, 2.2); addRing(P.x, P.y, 8, 130, 0.45, '95,215,255'); return true; }
   if (k === 'clone') {
     const startN = nearestNode(M, P.x, P.y), nb = M.adj[startN];
-    fx.clone = { x: P.x, y: P.y, life: 10, max: 10, at: startN, to: nb.length ? nb[(Math.random() * nb.length) | 0] : startN, fireCd: 0.25, walk: 0, aim: P.aim || 0 };
-    sfx('fp'); banner('👥 SHADOW CLONE DEPLOYED! (10s — BAITS THE DRAGON!)', 2.2); burst(P.x, P.y, 14, 22, ['#5ee8ff', '#d8fcff', '#2596ff'], 160, 0.55, 3, -20, true); return true;
+    fx.clone = { x: P.x, y: P.y, life: 10 * dm, max: 10 * dm, at: startN, to: nb.length ? nb[(Math.random() * nb.length) | 0] : startN, fireCd: 0.25, walk: 0, aim: P.aim || 0 };
+    sfx('fp'); banner(`👥 SHADOW CLONE DEPLOYED! (${10 * dm}s — BAITS THE DRAGON!)`, 2.2); burst(P.x, P.y, 14, 22, ['#5ee8ff', '#d8fcff', '#2596ff'], 160, 0.55, 3, -20, true); return true;
   }
-  if (k === 'titan') { fx.titanT = 11; fx.stompCd = 0; sfx('titan'); shake(7); banner('🦖 TITAN MODE! (11s — STOMP CHESTS · CRACK COLORED VAULTS!)', 2.4); addRing(P.x, P.y, 10, 110, 0.45, '255,175,55'); return true; }
-  if (k === 'grapple') { fx.grappleT = 14; P.dashCd = 0; sfx('grapple'); banner('🪝 LAVA GRAPPLE-HOOK! (14s — DASH ZIPS 280px ACROSS CHASMS!)', 2.3); addRing(P.x, P.y, 6, 76, 0.35, '125,245,255'); return true; }
+  if (k === 'titan') { fx.titanT = 11 * dm; fx.stompCd = 0; sfx('titan'); shake(7); banner(`🦖 TITAN MODE! (${11 * dm}s — STOMP CHESTS · CRACK COLORED VAULTS!)`, 2.4); addRing(P.x, P.y, 10, 110, 0.45, '255,175,55'); return true; }
+  if (k === 'grapple') { fx.grappleT = 14 * dm; P.dashCd = 0; sfx('grapple'); banner(`🪝 LAVA GRAPPLE-HOOK! (${14 * dm}s — DASH ZIPS 280px ACROSS CHASMS!)`, 2.3); addRing(P.x, P.y, 6, 76, 0.35, '125,245,255'); return true; }
   if (k === 'eclipse') { fx.eclipseT = 14; fx.eclipseDone = true; sfx('eclipse'); banner('🔦 VOLCANIC ECLIPSE! (14s — WATCH FOR GLOWING EYES!)', 2.4); return true; }
-  if (k === 'drone') { exitExclusiveModes('drone'); fx.drone = { active: true, t: 10, shots: 3, strikes: [], exitT: 0 }; sfx('fp'); banner('🛰️ ORBITAL DRONE ONLINE! CLICK OR PRESS SPACE FOR 3 LASER STRIKES!', 2.8); return true; }
-  if (k === 'mirror') { fx.mirrorT = 12; sfx('fp'); banner('🪞 MIRROR DIMENSION! (12s — REVERSED CONTROLS · 2× DAMAGE!)', 2.4); addRing(P.x, P.y, 8, 120, 0.45, '215,140,255'); return true; }
+  if (k === 'drone') { exitExclusiveModes('drone'); fx.drone = { active: true, t: 10 * dm, shots: 3, strikes: [], exitT: 0 }; sfx('fp'); banner('🛰️ ORBITAL DRONE ONLINE! CLICK OR PRESS SPACE FOR 3 LASER STRIKES!', 2.8); return true; }
+  if (k === 'mirror') { fx.mirrorT = 12 * dm; sfx('fp'); banner(`🪞 MIRROR DIMENSION! (${12 * dm}s — REVERSED CONTROLS · 2× DAMAGE!)`, 2.4); addRing(P.x, P.y, 8, 120, 0.45, '215,140,255'); return true; }
   if (k === 'flood') { fx.floodWarn = 2.4; fx.floodDone = true; sfx('roar'); shake(6); banner('🌋 MAGMA FLOOD INCOMING — REACH A JUNCTION ISLAND!', 2.4); return true; }
-  if (k === 'rider') { exitExclusiveModes('rider'); fx.riderT = 11; sfx('roar'); shake(6); banner('🐉 DRAGON-RIDER! (11s — SURF THE WYRM & BLAST SCALES!)', 2.4); return true; }
+  if (k === 'rider') { exitExclusiveModes('rider'); fx.riderT = 11 * dm; sfx('roar'); shake(6); banner(`🐉 DRAGON-RIDER! (${11 * dm}s — SURF THE WYRM & BLAST SCALES!)`, 2.4); return true; }
   if (k === 'swap') {
     exitExclusiveModes('swap');
     const totems = [], dDist = bfsDist(M, nearestNode(M, D.x, D.y)), cands = [];
     for (let id0 = 0; id0 < M.N; id0++) if (dDist[id0] >= 3) cands.push(id0);
     for (let i = cands.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = cands[i]; cands[i] = cands[j]; cands[j] = t; }
     for (const id0 of cands) { if (totems.length >= 3) break; const tx = nodeX(M, id0), ty = nodeY(M, id0); if (totems.every((o) => hyp(o.x - tx, o.y - ty) > 160)) totems.push({ x: tx, y: ty, alive: true, phase: Math.random() * TAU }); }
-    fx.swap = { active: true, t: 11, totems, earned: 0, fireCd: 0 };
+    fx.swap = { active: true, t: 11 * dm, totems, earned: 0, fireCd: 0 };
     if (D.flight.mode !== 'ground') landDragonAt(D, nearestNode(M, D.x, D.y), true);
     D.stunT = 0; D.flight.mode = 'ground'; sfx('swap'); shake(7);
     banner('🔥 SOUL-SWAP! YOU ARE THE DRAGON — ROAST ⛩️ SHRINES FOR RELICS!', 2.8); return true;
@@ -781,7 +830,8 @@ function triggerAnomaly(id) {
 
 function fireDroneStrike(wx, wy) {
   const dr = G.fx.drone, D = G.dragon, lcfg = curLvl(); if (!dr.active || dr.shots <= 0) return false;
-  dr.shots--; const rad = 112, dmg = (180 + lcfg.level * 55) * G.stats.dragonDamageMult * (G.fx.mirrorT > 0 ? 2 : 1);
+  dr.shots--; const rad = 112, ed = (G.asc && G.asc.eternalDom) ? 3 : 1;
+  const dmg = (180 + lcfg.level * 55) * G.stats.dragonDamageMult * (G.fx.mirrorT > 0 ? 2 : 1) * ed * (G.asc ? G.asc.mult : 1);
   dr.strikes.push({ x: wx, y: wy, life: 0.65, max: 0.65, r: rad });
   sfx('laser'); shake(11); addRing(wx, wy, 10, rad + 20, 0.45, '115,255,220');
   burst(wx, wy, 20, 38, ['#7affd4', '#fff', '#38d8ff', '#ffe066'], 260, 0.75, 3.8, 220, true); addText(wx, wy - 20, '🛰️ ORBITAL STRIKE!', '#8cffdf', 19);
@@ -839,7 +889,7 @@ function updateAnomalies(dt) {
       cl.aim = Math.atan2(h.y - cl.y, h.x - cl.x);
       if (cl.fireCd <= 0 && hyp(h.x - cl.x, h.y - cl.y) < G.stats.range) {
         cl.fireCd = 0.42;
-        G.bullets.push({ x: cl.x + Math.cos(cl.aim) * 10, y: cl.y + Math.sin(cl.aim) * 10, z: 15, a: cl.aim, spd: G.stats.bulletSpeed, dmg: G.stats.damage * 0.75, crit: false, r: 4, left: G.stats.range, pierce: 0, bounce: 0, hit: [], trail: [] });
+        G.bullets.push({ x: cl.x + Math.cos(cl.aim) * 10, y: cl.y + Math.sin(cl.aim) * 10, z: 15, a: cl.aim, spd: G.stats.bulletSpeed, dmg: G.stats.damage * 0.75 * ((G.asc && G.asc.eternalDom) ? 3 : 1), crit: false, r: 4, left: G.stats.range, pierce: 0, bounce: 0, hit: [], trail: [] });
       }
     }
     if (cl.life <= 0) { burst(cl.x, cl.y, 14, 18, ['#5ee8ff', '#fff'], 150, 0.5, 2.8, 120, true); fx.clone = null; }
@@ -852,7 +902,7 @@ function updateAnomalies(dt) {
     }
     if (fx.stompCd <= 0) for (const s of D.segs) {
       if (!s.alive || (s.z || 0) >= 30 || hyp(s.x - P.x, s.y - P.y) >= s.r + PR * 2.4) continue;
-      fx.stompCd = 0.28; damageSeg(s, (65 + lcfg.level * 22) * G.stats.dragonDamageMult, { label: '🦖', col: '#ffbe4a' });
+      fx.stompCd = 0.28; damageSeg(s, (65 + lcfg.level * 22) * G.stats.dragonDamageMult * ((G.asc && G.asc.eternalDom) ? 3 : 1), { label: '🦖', col: '#ffbe4a' });
       if (D.flight.mode === 'ground') D.kb = Math.min(60, D.kb + 38);
       shake(8); sfx('slam'); addRing(s.x, s.y, 6, 66, 0.3, '255,180,65'); break;
     }
@@ -879,10 +929,33 @@ function updateAnomalies(dt) {
 }
 
 function spawnPickup(x, y, id, force) {
-  if (!ITEMS[id] || (!force && G.pickups.length >= 16)) return null;
+  if (!ITEMS[id] || (!force && G.pickups.length >= 18)) return null;
   let px = x, py = y; if (!walkable(G.M, px, py)) { const nn = nearestNode(G.M, px, py); px = nodeX(G.M, nn); py = nodeY(G.M, nn); }
-  const pk = { x: px, y: py, id, born: G.time, phase: Math.random() * TAU }; G.pickups.push(pk);
+  const pk = { x: px, y: py, id, born: G.time, phase: Math.random() * TAU, r: 15, hp: id === 'poison_orb' ? 3 : 0, flash: 0 };
+  G.pickups.push(pk);
   burst(px, py, 14, 10, [ITEMS[id].col, '#fff6c8'], 95, 0.55, 2.5, -20, true); return pk;
+}
+function spawnPoisonPickup() {
+  const spots = G.chestSpots; if (!spots || !spots.length) return false;
+  const hazCount = G.pickups.filter((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot === 'hazard').length;
+  if (hazCount >= 3) return false;
+  for (let t = 0; t < 24; t++) {
+    const s = spots[(Math.random() * spots.length) | 0];
+    if (spotFree(s.x, s.y, 180, 55) && !G.pickups.some((pk) => hyp(pk.x - s.x, pk.y - s.y) < 60)) {
+      const id = (G.level >= 10 && Math.random() < 0.32) ? 'cursed_chalice' : 'poison_orb';
+      spawnPickup(s.x, s.y, id, true); return true;
+    }
+  }
+  return false;
+}
+function hitPoisonOrb(pk) {
+  pk.hp--; pk.flash = 0.14;
+  if (pk.hp > 0) { sfx('hit'); burst(pk.x, pk.y, 14, 6, ['#8cff44', '#d8ffa8'], 110, 0.25, 2.4, 180, true); return; }
+  const idx = G.pickups.indexOf(pk); if (idx >= 0) G.pickups.splice(idx, 1);
+  addCombo('purify', 50); sfx('purify');
+  addText(pk.x, pk.y - 26, '✨ PURIFIED! +50', '#b8ff7a', 16);
+  addRing(pk.x, pk.y, 6, 56, 0.34, '140,255,120');
+  burst(pk.x, pk.y, 14, 18, ['#8cff44', '#fff', '#d2ff9a'], 155, 0.45, 2.8, 120, true);
 }
 function placeInitialPickups(rng) {
   const spots = G.chestSpots.slice(), P = G.player;
@@ -895,7 +968,7 @@ function placeInitialPickups(rng) {
   for (const s of spots) { if (idx >= plan.length) break; if (spotFree(s.x, s.y, 170, 55) && !G.pickups.some((pk) => hyp(pk.x - s.x, pk.y - s.y) < 65)) spawnPickup(s.x, s.y, plan[idx++], true); }
 }
 function spawnMapPickup() {
-  const spots = G.chestSpots; if (!spots.length || G.pickups.filter((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot !== 'key').length >= 6) return false;
+  const spots = G.chestSpots; if (!spots.length || G.pickups.filter((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot !== 'key' && ITEMS[pk.id].slot !== 'hazard').length >= 6) return false;
   const hasFp = G.pickups.some((pk) => pk.id === 'fp_orb'), hasAnom = G.pickups.some((pk) => ITEMS[pk.id] && ITEMS[pk.id].slot === 'anomaly'), pool = unlockedAnomalies(G.level);
   for (let t = 0; t < 24; t++) {
     const s = spots[(Math.random() * spots.length) | 0];
@@ -909,6 +982,22 @@ function spawnMapPickup() {
 }
 function giveItem(id) {
   const P = G.player, it = ITEMS[id]; if (!P || !it) return false;
+  if (id === 'poison_orb') {
+    P.poisonT = 7.5; sfx('poison'); shake(4);
+    addText(P.x, P.y - 38, '☠️ VENOM BLIGHT! (-30% DMG)', '#88ff44', 17);
+    addRing(P.x, P.y, 6, 72, 0.36, '120,255,55');
+    burst(P.x, P.y, 14, 18, ['#7cff3a', '#48aa22', '#b8ff8a'], 140, 0.5, 2.8, 120, true);
+    banner('☠️ POISONED! -30% DMG & -20% SPD (7.5s) — JUMP OR SHOOT ☠️ ORBS!', 2.3);
+    return true;
+  }
+  if (id === 'cursed_chalice') {
+    const drain = Math.floor(P.hp * 0.35);
+    P.hp = Math.max(1, P.hp - drain); P.curseFuryT = 10; sfx('fury'); shake(6);
+    addText(P.x, P.y - 38, `🩸 CURSED FURY! (-${drain} HP · 2× DMG!)`, '#ff4878', 18);
+    addRing(P.x, P.y, 8, 92, 0.42, '255,40,105');
+    banner('🩸 CURSED CHALICE! -35% HP → 2× DAMAGE FOR 10s!', 2.4);
+    updateHUD(true); return true;
+  }
   if (it.slot === 'key') { P.keys[it.keyColor] = (P.keys[it.keyColor] || 0) + 1; addText(P.x, P.y - 36, `🔑 ${it.name.toUpperCase()}`, it.col, 16); sfx('pickup'); renderKeyRing(); return true; }
   if (it.slot === 'view') { toggleFirstPerson(); return true; }
   if (it.slot === 'anomaly') return triggerAnomaly(id);
@@ -922,9 +1011,12 @@ function giveItem(id) {
 function updatePickups(dt) {
   const P = G.player; if (!P || P.dead) return;
   for (let i = G.pickups.length - 1; i >= 0; i--) {
-    const pk = G.pickups[i], dx = P.x - pk.x, dy = P.y - pk.y, d = hyp(dx, dy);
-    if (d < 56 && d > 1) { const pull = (1 - d / 56) * 210 * dt; pk.x += (dx / d) * pull; pk.y += (dy / d) * pull; }
-    if (d < 26 && giveItem(pk.id)) { addRing(pk.x, pk.y, 4, 36, 0.28, '120,255,170'); G.pickups.splice(i, 1); }
+    const pk = G.pickups[i], it = ITEMS[pk.id], isHaz = it && it.slot === 'hazard';
+    if (pk.flash > 0) pk.flash = Math.max(0, pk.flash - dt);
+    const dx = P.x - pk.x, dy = P.y - pk.y, d = hyp(dx, dy);
+    if (!isHaz && d < 56 && d > 1) { const pull = (1 - d / 56) * 210 * dt; pk.x += (dx / d) * pull; pk.y += (dy / d) * pull; }
+    if (isHaz && ((P.z || 0) > 12 || P.dashT > 0)) continue; // Jump or dash cleanly over Poison/Curse orbs!
+    if (d < (isHaz ? 22 : 26) && giveItem(pk.id)) { addRing(pk.x, pk.y, 4, 36, 0.28, isHaz ? '125,255,60' : '120,255,170'); G.pickups.splice(i, 1); }
   }
   for (let i = G.chests.length - 1; i >= 0; i--) {
     const c = G.chests[i]; if (!c.locked || hyp(P.x - c.x, P.y - c.y) >= c.r + PR + 16) continue;
@@ -1269,6 +1361,7 @@ function dragonSpeed(D) {
   const fMult = hpFrac <= 0.35 ? 1.15 : (hpFrac <= lcfg.flightUnlock ? 1.07 : 1);
   let v = Math.min(DRAGON_MAX_SPEED * cfg.speedMult * lcfg.speedMult, DRAGON_BASE_SPEED * cfg.speedMult * lcfg.speedMult * fMult * (1 + Math.min(0.55, G.time * 0.0026)) * (1 + 0.045 * D.enrage));
   if (G.player && D.flight && D.flight.mode === 'ground') { const dp = hyp(G.player.x - D.x, G.player.y - D.y); if (dp > 340) v *= 1 + clamp((dp - 340) / 360, 0, 1) * 0.58; }
+  if (G.asc && G.asc.chronoStrike && G.combo && G.combo.count >= 15) v *= 0.85;
   return D.slowT > 0 ? v * (1 - D.slowAmt) : v;
 }
 
@@ -1284,7 +1377,7 @@ function spawnDragonFireball(D) {
 }
 
 function updateDragon(dt) {
-  const D = G.dragon, F = D.flight, cfg = diffCfg(), lcfg = curLvl(), P = G.player;
+  const D = G.dragon, F = D.flight, cfg = diffCfg(), lcfg = curLvl(), P = G.player, asc = G.asc;
   D.slowT = Math.max(0, D.slowT - dt); D.stunT = Math.max(0, D.stunT - dt); D.roarT = Math.max(0, D.roarT - dt);
   const sp = D.speedNow = dragonSpeed(D), hpFrac = dragonHpFrac(D);
   if (G.grace <= 0) {
@@ -1323,38 +1416,58 @@ function updateDragon(dt) {
     sg.flash = Math.max(0, sg.flash - dt); sg.orbCd = Math.max(0, sg.orbCd - dt);
     if ((si & 1) === 0 && sg.hp < sg.max * 0.45 && Math.random() < dt * 2.2) addPart({ x: sg.x + rnd(-6, 6), y: sg.y + rnd(-4, 4), z: (sg.z || 0) + 16, vx: rnd(-8, 8), vy: rnd(-6, 6), vz: rnd(24, 52), life: 0.42, max: 0.42, col: '#2a1610', size: 3.2, grav: -20, glow: false });
     if (sg.burnT > 0) {
-      sg.burnT -= dt; const dmg = sg.burnDps * dt * G.stats.dragonDamageMult; sg.burnAcc += dmg;
+      if (!(asc && asc.infIgnite)) sg.burnT -= dt;
+      if (asc && asc.supernova) {
+        sg.burnDps = Math.min(sg.burnDps * (1 + dt), sg.max * 0.25 + G.stats.burnDps * 12);
+        for (const adj of [D.segs[si - 1], D.segs[si + 1]]) if (adj && adj.alive && adj.burnT <= 0) { adj.burnT = 2.5; adj.burnDps = sg.burnDps * 0.8; }
+      } else if (asc && asc.infIgnite) sg.burnDps = Math.min(sg.burnDps * (1 + dt * 0.1), sg.max * 0.25 + G.stats.burnDps * 20);
+      const dmg = sg.burnDps * dt * G.stats.dragonDamageMult * (asc && asc.mult > 1 ? asc.mult : 1); sg.burnAcc += dmg;
       if ((si % 3) === 0 && Math.random() < dt * 4.5) addPart({ x: sg.x, y: sg.y, z: (sg.z || 0) + 14 + Math.random() * 10, vx: rnd(-10, 10), vy: rnd(-8, 8), vz: rnd(40, 90), life: 0.36, max: 0.36, col: Math.random() < 0.5 ? '#ffb020' : '#ff5a10', size: 2.6, grav: -60, glow: true });
-      if (sg.burnAcc >= Math.max(1, sg.max * 0.06) || sg.burnT <= 0) { const a = sg.burnAcc; sg.burnAcc = 0; if (a > 0.01) addText(sg.x, sg.y - 6, String(Math.max(1, Math.round(a))), '#ff9a30', 11); }
+      if (sg.burnAcc >= Math.max(1, sg.max * 0.06) || sg.burnT <= 0) { const a = sg.burnAcc; sg.burnAcc = 0; if (a > 0.01) addText(sg.x, sg.y - 6, fmtNum(Math.max(1, a)), '#ff9a30', 11); }
       sg.hp -= dmg; G.dmgDealt += dmg; if (sg.hp <= 0 && sg.alive) killSeg(sg);
     }
   }
 }
 
 function updateFireballsAndHazards(dt) {
-  const P = G.player, cfg = diffCfg(), lcfg = curLvl();
+  const P = G.player, D = G.dragon, cfg = diffCfg(), lcfg = curLvl(), asc = G.asc, frozen = asc && asc.fracT > 0;
   for (let i = G.fireballs.length - 1; i >= 0; i--) {
-    const f = G.fireballs[i]; f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt;
+    const f = G.fireballs[i]; f.life -= dt;
+    if (f.friendly || !frozen) {
+      if (f.homing && D) {
+        const h = D.segs[D.leader];
+        if (h && h.alive) { const ang = Math.atan2(h.y - f.y, h.x - f.x), sp = hyp(f.vx, f.vy) || 440; f.vx = lerp(f.vx, Math.cos(ang) * sp, dt * 8); f.vy = lerp(f.vy, Math.sin(ang) * sp, dt * 8); }
+      }
+      f.x += f.vx * dt; f.y += f.vy * dt;
+    }
     f.trail.push(f.x, f.y); if (f.trail.length > 16) f.trail.splice(0, 2);
-    if (Math.random() < dt * 16) burst(f.x, f.y, 16, 1, ['#ffaa20', '#ff4010'], 35, 0.24, 2.4, -20, true);
+    if (Math.random() < dt * 16) burst(f.x, f.y, 16, 1, f.friendly ? ['#7cf4ff', '#ffe066'] : ['#ffaa20', '#ff4010'], 35, 0.24, 2.4, -20, true);
     if (f.friendly) {
       let hit = false;
-      if (G.fx && G.fx.swap && G.fx.swap.active) for (const tm of G.fx.swap.totems) if (tm.alive && (f.x - tm.x) ** 2 + (f.y - tm.y) ** 2 < (f.r + 24) ** 2) { roastShrine(tm); hit = true; break; }
+      if (f.bossDmg && D) for (const s of D.segs) if (s.alive && (f.x - s.x) ** 2 + (f.y - s.y) ** 2 < (f.r + s.r) ** 2) { damageSeg(s, f.bossDmg, { label: '🛡️', col: '#7cf4ff' }); hit = true; break; }
+      if (!hit && G.fx && G.fx.swap && G.fx.swap.active) for (const tm of G.fx.swap.totems) if (tm.alive && (f.x - tm.x) ** 2 + (f.y - tm.y) ** 2 < (f.r + 24) ** 2) { roastShrine(tm); hit = true; break; }
       if (!hit) for (let ci = G.chests.length - 1; ci >= 0; ci--) { const c = G.chests[ci]; if (!c.locked && (f.x - c.x) ** 2 + (f.y - c.y) ** 2 < (f.r + c.r) ** 2) { openChest(c); hit = true; break; } }
       if (hit) { G.fireballs.splice(i, 1); continue; }
-    } else if (!P.dead && (f.x - P.x) ** 2 + (f.y - P.y) ** 2 < (f.r + PR) ** 2) {
-      if (P.dashInvul > 0 || (P.z || 0) > 12) { triggerCloseCall(); addCombo('dodge', 45); }
+    } else if (!P.dead && (f.x - P.x) ** 2 + (f.y - P.y) ** 2 < (f.r + PR + (asc && asc.reflect && P.dashInvul > 0 ? 18 : 0)) ** 2) {
+      if (P.dashInvul > 0 && asc && asc.reflect) {
+        f.friendly = true; f.homing = true; f.life = 2.4; f.vx = -f.vx * 1.5; f.vy = -f.vy * 1.5;
+        f.bossDmg = G.stats.damage * ascPowerMult() * 10 * G.stats.dragonDamageMult;
+        triggerCloseCall(); addCombo('dodge', 65); addText(P.x, P.y - 34, '🛡️ REFLECT 10×!', '#8cf5ff', 17);
+      } else if (P.dashInvul > 0 || (P.z || 0) > 12) { triggerCloseCall(); addCombo('dodge', 45); }
       else { hurtPlayer(f.dmg, f); burst(f.x, f.y, 14, 12, ['#ff9a20', '#ff3a10', '#ffe066'], 160, 0.42, 3, 220, true); G.fireballs.splice(i, 1); continue; }
     }
     if (f.life <= 0 || f.x < -80 || f.y < -80 || f.x > G.M.W + 80 || f.y > G.M.H + 80) G.fireballs.splice(i, 1);
   }
   const hazDmg = Math.round(cfg.hazardDmg * lcfg.dmgMult);
+  P.nearLava = false;
   for (let i = G.hazards.length - 1; i >= 0; i--) {
     const h = G.hazards[i];
     if (h.warn > 0) { if ((h.warn -= dt) <= 0) { addRing(h.x, h.y, 4, h.r + 8, 0.28, '255,110,25', true); burst(h.x, h.y, 6, 8, ['#ff7018', '#ffe066'], 110, 0.36, 2.6, -40, true); } continue; }
     h.life -= dt;
+    const d2 = (h.x - P.x) ** 2 + (h.y - P.y) ** 2;
+    if (d2 < (h.r + 95) ** 2) P.nearLava = true;
     if (Math.random() < dt * 6) addPart({ x: h.x + rnd(-h.r * 0.6, h.r * 0.6), y: h.y + rnd(-h.r * 0.6, h.r * 0.6), z: 4, vx: rnd(-8, 8), vy: rnd(-6, 6), vz: rnd(38, 80), life: 0.35, max: 0.35, col: Math.random() < 0.5 ? '#ffaa20' : '#ff4210', size: 2.6, grav: -40, glow: true });
-    if (!P.dead && P.dashInvul <= 0 && (P.z || 0) <= 10 && (h.x - P.x) ** 2 + (h.y - P.y) ** 2 < (h.r + PR - 4) ** 2) hurtPlayer(hazDmg, h);
+    if (!P.dead && P.dashInvul <= 0 && (P.z || 0) <= 10 && d2 < (h.r + PR - 4) ** 2) hurtPlayer(hazDmg, h);
     if (h.life <= 0) G.hazards.splice(i, 1);
   }
 }
@@ -1373,19 +1486,60 @@ function checkSynergies() {
   }
 }
 function styleRank(cnt) {
+  if (G.asc && G.asc.godFlow && cnt >= 45) return { r: 'GOD', col: '#fff27a', flow: 1.35, rof: 1.5, dmg: 2 };
   return cnt >= 32 ? { r: 'SSS', col: '#e68aff', flow: 1.18 } : cnt >= 22 ? { r: 'SS', col: '#ff5268', flow: 1.12 } : cnt >= 15 ? { r: 'S', col: '#ff9832', flow: 1.06 }
     : cnt >= 10 ? { r: 'A', col: '#ffd84a', flow: 1 } : cnt >= 6 ? { r: 'B', col: '#6bff95', flow: 1 } : cnt >= 3 ? { r: 'C', col: '#6cd8ff', flow: 1 } : { r: 'D', col: '#b8c8d8', flow: 1 };
+}
+function ascPowerMult() {
+  const a = G.asc, P = G.player; if (!a) return 1;
+  let m = (a.mult || 1) * (a.levelMult || 1) * (a.vaultBonus || 1);
+  if (a.resonance > 0) { let tot = 0; for (const k in G.picks) tot += G.picks[k] | 0; m *= 1 + tot * a.resonance; }
+  if (a.crimsonStack > 0) m *= 1 + a.crimsonStack;
+  if (P && P.moving && a.afterburner > 0) m *= 1 + a.afterburner;
+  if (a.fracT > 0) m *= 3;
+  if (a.voidPhaseT > 0 && P && (P.z || 0) > 4) m *= 2;
+  if (P && P.poisonT > 0) m *= 0.7;
+  if (P && P.curseFuryT > 0) m *= 2;
+  if (G.combo) { const rk = styleRank(G.combo.count); if (rk.dmg) m *= rk.dmg; }
+  return m;
+}
+function pickWeakpoint() {
+  const D = G.dragon; if (!D || !G.asc || !G.asc.weakpoint) return;
+  const alive = D.segs.filter((s) => s.alive && s.i !== G.asc.weakSeg);
+  G.asc.weakSeg = alive.length ? alive[(Math.random() * alive.length) | 0].i : D.leader;
 }
 function healPlayer(a) {
   const P = G.player, st = G.stats, over = Math.max(0, P.hp + a - st.maxHp);
   P.hp = Math.min(st.maxHp, P.hp + a);
   if (over > 0 && st.lifestealPct > 0 && st.shieldMax > 0) P.shield = Math.min(st.shieldMax, P.shield + over * 0.65);
+  if (over > 0 && G.asc && G.asc.crimsonOvl) G.asc.crimsonStack = Math.min(3, (G.asc.crimsonStack || 0) + 0.03);
 }
 function damageSeg(sg, amt, o) {
   if (!sg.alive || amt <= 0) return 0; o = o || {};
+  const asc = G.asc, D = G.dragon;
+  if (asc && !o.direct) {
+    if (asc.pctHp > 0) amt += sg.max * asc.pctHp;
+    if (asc.permafrost && D && D.slowT > 0) amt *= 2.2;
+    if (asc.weakpoint) {
+      if (asc.weakSeg < 0 || !D.segs[asc.weakSeg] || !D.segs[asc.weakSeg].alive) pickWeakpoint();
+      if (sg.i === asc.weakSeg) { amt *= 6; o.label = '🎯6×'; o.col = '#ffe866'; pickWeakpoint(); }
+    }
+    sg.hits = (sg.hits || 0) + 1;
+    if (asc.thermal && sg.hits % 5 === 0) {
+      addRing(sg.x, sg.y, 8, 95, 0.34, '255,110,25', true);
+      for (const s2 of D.segs) if (s2.alive && s2 !== sg && (s2.x - sg.x) ** 2 + (s2.y - sg.y) ** 2 < 105 * 105) damageSeg(s2, amt * 1.4, { col: '#ff8a28', direct: true, quiet: true });
+      amt *= 2.2;
+    }
+    asc.hitCount = (asc.hitCount || 0) + 1;
+    if (asc.annihilation && asc.hitCount % 15 === 0 && D) {
+      addRing(D.x, D.y, 16, 210, 0.55, '255,235,120'); sfx('laser');
+      for (const s2 of D.segs) if (s2.alive && s2 !== sg) damageSeg(s2, s2.hp * 0.08, { col: '#ffe878', direct: true, quiet: true, noSteal: true });
+      addText(sg.x, sg.y - 32, '🌌 ANNIHILATION -8%!', '#ffe878', 19);
+    }
+  }
   const dealt = Math.min(sg.hp, amt); sg.hp -= amt; sg.flash = 0.12; G.dmgDealt += dealt;
   if (G.stats.lifestealPct > 0 && !o.noSteal) healPlayer(dealt * G.stats.lifestealPct);
-  if (!o.quiet) addText(sg.x + rnd(-6, 6), sg.y - 8 - (sg.z || 0) * 0.5, (o.label ? o.label + ' ' : '') + Math.max(1, Math.round(amt)) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : (o.col || '#fff'), o.crit ? 19 : 13);
+  if (!o.quiet) addText(sg.x + rnd(-6, 6), sg.y - 8 - (sg.z || 0) * 0.5, (o.label ? o.label + ' ' : '') + fmtNum(Math.max(1, amt)) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : (o.col || '#fff'), o.crit ? 19 : 13);
   if (sg.hp <= 0) killSeg(sg); return dealt;
 }
 function killSeg(sg) {
@@ -1394,6 +1548,9 @@ function killSeg(sg) {
   addCombo('kill', isH ? 120 : 45); if (isH) triggerHitStop(0.045);
   burst(sg.x, sg.y, (sg.z || 0) + 14, isH ? 40 : 18, sg.col ? ['#ffc21a', '#ffe066', '#d98a00', '#e0301e'] : ['#e0301e', '#ff6a3a', '#a01a10', '#ffc21a'], 210, 0.85, 3.6, 360, true);
   shake(isH ? 8.5 : 2.5); sfx('kill'); addRing(sg.x, sg.y, 4, isH ? 60 : 36, 0.28, '255,170,60');
+  if (G.asc && G.asc.extinction && D.aliveCount > 0) {
+    for (const ni of [sg.i - 1, sg.i + 1]) { const nb = D.segs[ni]; if (nb && nb.alive) damageSeg(nb, sg.max * 0.5, { col: '#d48cff', direct: true, quiet: true }); }
+  }
   if (D.aliveCount > 0 && G.segDropCounter >= 5) { G.segDropCounter = 0; spawnPickup(sg.x, sg.y, Math.random() < 0.62 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]); }
   if (D.aliveCount <= 0) { winGame(); return; }
   if (isH) promoteHead(D);
@@ -1409,27 +1566,39 @@ function damageChest(c, amt, o) {
       return;
     }
     const d = amt * G.stats.chestDamageMult * 0.42; c.hp -= d; c.flash = 0.14; sfx('clang');
-    addText(c.x + rnd(-6, 6), c.y - 20, (o.label || '') + String(Math.max(1, Math.round(d))) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : kc.hi, o.crit ? 17 : 13);
+    addText(c.x + rnd(-6, 6), c.y - 20, (o.label || '') + fmtNum(Math.max(1, d)) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : kc.hi, o.crit ? 17 : 13);
     burst(c.x, c.y, 18, 7, ['#e8f2ff', '#ffbe4a', kc.col], 150, 0.34, 2.4, 280, true);
     if (c.hp <= 0) breakMetalChest(c); return;
   }
   const d = amt * G.stats.chestDamageMult; c.hp -= d; c.flash = 0.12;
-  addText(c.x + rnd(-6, 6), c.y - 18, String(Math.max(1, Math.round(d))) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : '#ffd9a0', o.crit ? 18 : 13);
+  addText(c.x + rnd(-6, 6), c.y - 18, fmtNum(Math.max(1, d)) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : '#ffd9a0', o.crit ? 18 : 13);
   burst(c.x, c.y, 16, 5, ['#b3742d', '#ffd23a', '#fff2a8'], 110, 0.4, 2.2, 320, true);
   if (c.hp <= 0) openChest(c);
 }
 function hurtPlayer(amt, src) {
-  const P = G.player, st = G.stats;
+  const P = G.player, st = G.stats, asc = G.asc, D = G.dragon;
   if (P.dead || P.invul > 0 || P.dashInvul > 0 || G.state !== 'playing' || G.debug.god) return;
   if (Math.random() < st.dodge) { addText(P.x, P.y - 30, 'DODGE', '#9fffe0', 14); sfx('dodge'); P.invul = 0.35; addCombo('dodge', 30); return; }
-  amt *= 1 - st.armor; P.lastHit = G.time; P.invul = 0.68; P.hurtT = 0.32;
-  if (P.shield > 0) { const ab = Math.min(P.shield, amt); P.shield -= ab; amt -= ab; addText(P.x, P.y - 32, '-' + Math.round(ab), '#7fd0ff', 13); }
+  amt *= (1 - st.armor) * (asc && asc.fortress ? 0.65 : 1); P.lastHit = G.time; P.invul = 0.68; P.hurtT = 0.32;
+  const hadShield = P.shield > 0.5;
+  if (P.shield > 0) {
+    const ab = Math.min(P.shield, amt); P.shield -= ab; amt -= ab; addText(P.x, P.y - 32, '-' + Math.round(ab), '#7fd0ff', 13);
+    if (asc && asc.divinity && D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const h = D.segs[D.leader]; addBeam(P.x, P.y, h.x, h.y, '#ffe878', 10, 0.32); sfx('laser');
+      damageSeg(h, st.damage * ascPowerMult() * 5 * st.dragonDamageMult, { label: '🛡️5×', col: '#ffe878', direct: true });
+    }
+    if (hadShield && P.shield <= 0.01 && asc && asc.aegisNova && D) {
+      addRing(P.x, P.y, 12, 260, 0.55, '120,225,255'); sfx('boom'); shake(10);
+      for (const s of D.segs) if (s.alive) damageSeg(s, s.hp * 0.12, { col: '#8cf0ff', direct: true, quiet: true, noSteal: true });
+      addText(P.x, P.y - 46, '🛡️ AEGIS NOVA -12%!', '#8cf0ff', 19);
+    }
+  }
   if (amt > 0) { P.hp -= amt; addText(P.x, P.y - 32, '-' + Math.max(1, Math.round(amt)), '#ff5a4a', 16); }
   G.flash = 1; shake(7.5); triggerHitStop(0.05); sfx('hurt');
   burst(P.x, P.y, 14, 12, ['#54a8ff', '#fff', '#ff5a4a'], 160, 0.5, 2.8, 340, true);
   if (P.hp <= 0) {
     if (st.reviveCharges > 0) {
-      st.reviveCharges--; P.hp = st.maxHp * 0.5; P.invul = 2.6; const D = G.dragon;
+      st.reviveCharges--; P.hp = st.maxHp * 0.5; P.invul = (asc && asc.anchor) ? 4.0 : 2.6;
       if (D.flight.mode === 'ground') retractDragon(D, 300); else landDragonAt(D, nearestNode(G.M, D.x, D.y), true);
       D.stunT = 1.6; D.kb = 0; G.fireballs.length = 0;
       addText(P.x, P.y - 44, 'REVIVED!', '#ffe066', 22); sfx('revive'); banner('👼 Second Wind!', 1.5);
@@ -1466,18 +1635,62 @@ function pickFirstPersonTarget() {
   for (const c of G.chests) if (canDamageChest(c)) consider(c, 0);
   return best;
 }
-function spawnBullet(a) {
-  const P = G.player, st = G.stats, fx = G.fx;
+function spawnBullet(a, ox, oy, dmgScale) {
+  const P = G.player, st = G.stats, fx = G.fx, asc = G.asc;
   if (G.bullets.length >= 72) G.bullets.shift();
-  const crit = Math.random() < st.critChance, critMult = (st.pierce >= 1 && st.homing > 0) ? st.critMult * 1.3 : st.critMult;
-  const mult = (P.furyT > 0 ? 1.4 : 1) * (fx && fx.mirrorT > 0 ? 2 : 1) * (fx && fx.titanT > 0 ? 1.5 : 1);
-  G.bullets.push({ x: P.x + Math.cos(a) * 12, y: P.y + Math.sin(a) * 12, z: 15 + (P.z || 0), a, spd: st.bulletSpeed, dmg: st.damage * mult * (crit ? critMult : 1), crit, r: 4 * st.bulletSize, left: st.range + 24, pierce: st.pierce, bounce: st.bounces, hit: [], trail: [] });
+  const cChance = st.critChance + (asc ? asc.bonusCrit : 0);
+  const crit = Math.random() < cChance;
+  const superCrit = crit && asc && asc.hyperCrit && cChance > 1 && Math.random() < (cChance - 1);
+  let critMult = (st.pierce >= 1 && st.homing > 0) ? st.critMult * 1.3 : st.critMult;
+  if (superCrit) critMult = asc.quasar ? Math.max(critMult, 10) : Math.max(critMult, 4);
+  const mult = (P.furyT > 0 ? 1.4 : 1) * (fx && fx.mirrorT > 0 ? 2 : 1) * (fx && fx.titanT > 0 ? 1.5 : 1) * ascPowerMult() * (dmgScale || 1);
+  const sx = (ox !== undefined ? ox : P.x) + Math.cos(a) * 12, sy = (oy !== undefined ? oy : P.y) + Math.sin(a) * 12;
+  G.bullets.push({ x: sx, y: sy, z: 15 + (P.z || 0), a, spd: st.bulletSpeed, dmg: st.damage * mult * (crit ? critMult : 1), crit, superCrit, r: 4 * st.bulletSize, left: st.range + 24, pierce: st.pierce, bounce: st.bounces, qWrap: asc && asc.quantumPierce ? 1 : 0, hit: [], trail: [] });
 }
 function fireVolley(a) {
-  const st = G.stats, step = (st.spreadDeg * PI) / 180;
+  const P = G.player, st = G.stats, asc = G.asc, D = G.dragon, step = (st.spreadDeg * PI) / 180;
   for (let k = 0; k < st.multishot; k++) spawnBullet(a + (k - (st.multishot - 1) / 2) * step);
   for (let k = 0; k < st.rearShots; k++) spawnBullet(a + PI + (k - (st.rearShots - 1) / 2) * step);
-  G.player.muzzle = 0.07; sfx('shoot');
+  if (asc) {
+    asc.shotCount = (asc.shotCount || 0) + 1;
+    if (asc.echo) spawnBullet(a, P.x - Math.cos(a) * 32, P.y - Math.sin(a) * 32, 0.75);
+    if (asc.mirrorLegion && D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const h = D.segs[D.leader];
+      for (const sgn of [-1, 1]) {
+        const cx = P.x - Math.sin(a) * 34 * sgn, cy = P.y + Math.cos(a) * 34 * sgn;
+        addBeam(cx, cy, h.x, h.y, '#ff88ee', 5, 0.14);
+        damageSeg(h, st.damage * ascPowerMult() * 0.65 * st.dragonDamageMult, { col: '#ff99f0', direct: true, quiet: true });
+      }
+    }
+    if (asc.meteor && asc.shotCount % 8 === 0 && D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const h = D.segs[D.leader], md = st.damage * ascPowerMult() * 15 * st.dragonDamageMult;
+      addBeam(h.x - 45, h.y - 260, h.x, h.y, '#ff9838', 14, 0.34); addRing(h.x, h.y, 12, 125, 0.42, '255,150,45'); sfx('boom');
+      for (const s of D.segs) if (s.alive && (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 120 * 120) damageSeg(s, md, { label: '☄️', col: '#ffbe4a', direct: true });
+    }
+    if (asc.gravity && asc.shotCount % 6 === 0 && D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const h = D.segs[D.leader], gd = st.damage * ascPowerMult() * 3 * st.dragonDamageMult;
+      addRing(h.x, h.y, 95, 10, 0.35, '165,115,255', true);
+      for (const s of D.segs) if (s.alive && (s.x - h.x) ** 2 + (s.y - h.y) ** 2 < 115 * 115) damageSeg(s, gd, { col: '#c699ff', direct: true, quiet: true });
+    }
+    if (asc.omniscient && D) {
+      let struck = 0;
+      for (const s of D.segs) if (s.alive && (s.i === D.leader || struck < 3)) {
+        addArc(P.x, P.y, 16, s.x, s.y, s.z || 0);
+        damageSeg(s, st.damage * ascPowerMult() * 1.1 * st.dragonDamageMult, { col: '#ffe878', direct: true, quiet: true });
+        if (++struck >= 3) break;
+      }
+    }
+    if (asc.worldEnder && D && D.segs[D.leader] && D.segs[D.leader].alive) {
+      const tx = P.x + Math.cos(a) * (st.range + 120), ty = P.y + Math.sin(a) * (st.range + 120), ca = Math.cos(a), sa = Math.sin(a);
+      addBeam(P.x, P.y, tx, ty, '#fff299', 16, 0.16);
+      const wd = st.damage * ascPowerMult() * 1.6 * st.dragonDamageMult;
+      for (const s of D.segs) if (s.alive) {
+        const dx = s.x - P.x, dy = s.y - P.y, proj = dx * ca + dy * sa;
+        if (proj > 0 && proj < st.range + 140 && Math.abs(dx * -sa + dy * ca) < s.r + 22) damageSeg(s, wd, { col: '#fff08a', direct: true, quiet: true });
+      }
+    }
+  }
+  P.muzzle = 0.07; sfx('shoot');
 }
 function steerBullet(b, dt) {
   const st = G.stats, D = G.dragon; let best = null, bd2 = 260 * 260;
@@ -1493,17 +1706,33 @@ function findBulletHit(b) {
   const scan = (list, k, ok) => {
     for (const o of list) {
       if ((ok && !ok(o)) || b.hit.includes(o)) continue;
-      const d2 = (o.x - b.x) ** 2 + (o.y - b.y) ** 2, lim = o.r + br;
+      const d2 = (o.x - b.x) ** 2 + (o.y - b.y) ** 2, lim = (o.r || 15) + br;
       if (d2 < lim * lim && d2 < bd2) { bd2 = d2; best = o; kind = k; }
     }
   };
   if (D && b.x >= D.minX - pad && b.x <= D.maxX + pad && b.y >= D.minY - pad && b.y <= D.maxY + pad) scan(D.segs, 'seg', (s) => s.alive);
   scan(G.minions, 'minion', (m) => m.alive); scan(G.chests, 'chest');
+  scan(G.pickups, 'poison', (pk) => pk.id === 'poison_orb' && pk.hp > 0);
   return best ? { obj: best, kind } : null;
 }
 function chainFrom(sg, n, dmg) {
-  const segs = G.dragon.segs, used = [sg], stormDmg = (G.stats.multishot >= 2 && G.stats.chainLightning >= 1) ? dmg * 1.25 : dmg;
+  const segs = G.dragon.segs, asc = G.asc, used = [sg], stormDmg = (G.stats.multishot >= 2 && G.stats.chainLightning >= 1) ? dmg * 1.25 : dmg;
   let cur = sg, zapped = false;
+  if (asc && asc.lSingularity) {
+    let prev = null;
+    for (const s of segs) if (s.alive) {
+      if (prev && G.arcs.length < arcLimit()) addArc(prev.x, prev.y, prev.z || 0, s.x, s.y, s.z || 0);
+      if (s !== sg) damageSeg(s, stormDmg * 0.9, { col: '#e8a8ff', direct: true, quiet: true });
+      prev = s; zapped = true;
+    }
+    if (zapped) sfx('zap'); return;
+  }
+  if (asc && asc.stormConduit) {
+    for (const s of segs) if (s.alive && s !== sg && (s.x - sg.x) ** 2 + (s.y - sg.y) ** 2 <= 180 * 180) {
+      addArc(sg.x, sg.y, sg.z || 0, s.x, s.y, s.z || 0); damageSeg(s, stormDmg * 2, { col: '#9ef5ff', direct: true, quiet: true }); zapped = true;
+    }
+    if (zapped) sfx('zap'); return;
+  }
   for (let k = 0; k < n; k++) {
     let best = null, bd2 = 155 * 155;
     for (const s of segs) { if (!s.alive || used.includes(s)) continue; const d2 = (s.x - cur.x) ** 2 + (s.y - cur.y) ** 2; if (d2 < bd2) { bd2 = d2; best = s; } }
@@ -1513,26 +1742,40 @@ function chainFrom(sg, n, dmg) {
   if (zapped) sfx('zap');
 }
 function explode(x, y, rad, dmg, except) {
-  const D = G.dragon, st = G.stats, hellfire = st.explosiveRadius > 0 && st.burnDps > 0;
-  addRing(x, y, 4, rad, 0.28, hellfire ? '255,95,25' : '255,150,40', true);
+  const D = G.dragon, st = G.stats, asc = G.asc, hellfire = st.explosiveRadius > 0 && st.burnDps > 0, am = asc && asc.antimatter ? 2 : 1;
+  addRing(x, y, 4, rad, 0.28, asc && asc.antimatter ? '190,115,255' : (hellfire ? '255,95,25' : '255,150,40'), true);
   burst(x, y, 12, 7, ['#ffb020', '#ff5a10', '#fff2a8'], 155, 0.36, 3, 300, true); sfx('boom');
-  if (D) for (const s of D.segs) if (s.alive && s !== except && (s.x - x) ** 2 + (s.y - y) ** 2 <= (rad + s.r) ** 2) { damageSeg(s, dmg * 0.5 * st.dragonDamageMult, { col: '#ffb060' }); if (hellfire && s.alive) { s.burnT = 3; s.burnDps = st.burnDps; } }
-  for (let i = G.minions.length - 1; i >= 0; i--) { const m = G.minions[i]; if (m && m.alive && m !== except && (m.x - x) ** 2 + (m.y - y) ** 2 <= (rad + m.r) ** 2) { damageMinion(m, dmg * 0.65, { col: '#ffb060' }); if (hellfire && m.alive) { m.burnT = 3; m.burnDps = st.burnDps; } } }
+  if (asc && asc.antimatter) for (let i = G.fireballs.length - 1; i >= 0; i--) if (!G.fireballs[i].friendly && (G.fireballs[i].x - x) ** 2 + (G.fireballs[i].y - y) ** 2 <= (rad + 24) ** 2) G.fireballs.splice(i, 1);
+  if (D) for (const s of D.segs) if (s.alive && s !== except && (s.x - x) ** 2 + (s.y - y) ** 2 <= (rad + s.r) ** 2) { damageSeg(s, dmg * 0.5 * am * st.dragonDamageMult, { col: '#ffb060' }); if (hellfire && s.alive) { s.burnT = 3; s.burnDps = st.burnDps; } }
+  for (let i = G.minions.length - 1; i >= 0; i--) { const m = G.minions[i]; if (m && m.alive && m !== except && (m.x - x) ** 2 + (m.y - y) ** 2 <= (rad + m.r) ** 2) { damageMinion(m, dmg * 0.65 * am, { col: '#ffb060' }); if (hellfire && m.alive) { m.burnT = 3; m.burnDps = st.burnDps; } } }
   for (let i = G.chests.length - 1; i >= 0; i--) { const c = G.chests[i]; if (c && c !== except && (c.x - x) ** 2 + (c.y - y) ** 2 <= (rad + c.r) ** 2) damageChest(c, dmg * 0.5); }
 }
 function onBulletHit(b, h) {
-  const st = G.stats, D = G.dragon; b.hit.push(h.obj); sfx('hit');
+  const st = G.stats, D = G.dragon, asc = G.asc, P = G.player; b.hit.push(h.obj); sfx('hit');
+  if (h.kind === 'poison') { hitPoisonOrb(h.obj); return true; }
   burst(b.x, b.y, h.kind === 'seg' ? (h.obj.z || 0) + 14 : 14, 4, ['#fff2a8', '#fff', '#ffb020'], 130, 0.28, 2.2, 320, true);
   if (h.kind === 'seg') {
-    const sg = h.obj, dmg = b.dmg * st.dragonDamageMult; damageSeg(sg, dmg, { crit: b.crit });
-    if (sg.alive) { if (st.burnDps > 0) { sg.burnT = 3; sg.burnDps = st.burnDps; } if (st.executeThreshold > 0 && sg.hp / sg.max < st.executeThreshold) damageSeg(sg, sg.hp + 1, { label: '☠', col: '#ff9a9a', noSteal: false }); }
+    const sg = h.obj, pBonus = asc && asc.railOvd > 0 ? 1 + (b.hit.length - 1) * asc.railOvd : 1;
+    const dmg = b.dmg * st.dragonDamageMult * pBonus;
+    damageSeg(sg, dmg, { crit: b.crit, label: b.superCrit ? '🌠' : '' });
+    if (b.crit && asc && asc.starCrit) addRing(sg.x, sg.y, 6, 70, 0.25, '135,235,255', true);
+    if (asc && asc.voidBurst) addRing(sg.x, sg.y, 4, 54, 0.24, '195,115,255', true);
+    if (sg.alive) {
+      if (st.burnDps > 0) { sg.burnT = 3; sg.burnDps = st.burnDps * (asc && asc.fireAbsorb && P && P.nearLava ? 3 : 1); }
+      const exThr = Math.max(st.executeThreshold, asc ? asc.execCap : 0);
+      if (exThr > 0 && sg.hp / sg.max < exThr) {
+        const rem = sg.hp; damageSeg(sg, rem + 1, { label: '☠', col: '#ff9a9a', noSteal: false, direct: true });
+        if (asc && asc.cataclysm && D.segs[D.leader] && D.segs[D.leader].alive && D.segs[D.leader] !== sg) damageSeg(D.segs[D.leader], rem * 0.2, { col: '#ff88ee', direct: true, quiet: true });
+      }
+    }
     if (st.slowPct > 0) { D.slowT = 1.5; D.slowAmt = st.slowPct; }
     if (st.knockback > 0 && D.flight.mode === 'ground') D.kb = Math.min(60, D.kb + st.knockback);
-    if (st.chainLightning > 0) chainFrom(sg, st.chainLightning, dmg * 0.5);
+    if (st.chainLightning > 0 || (asc && asc.lSingularity)) chainFrom(sg, Math.max(1, st.chainLightning), dmg * 0.5);
   } else if (h.kind === 'minion') { damageMinion(h.obj, b.dmg, { crit: b.crit }); if (h.obj.alive && st.burnDps > 0) { h.obj.burnT = 3; h.obj.burnDps = st.burnDps; } }
   else damageChest(h.obj, b.dmg, { crit: b.crit });
   if (st.explosiveRadius > 0) explode(b.x, b.y, st.explosiveRadius, b.dmg, h.obj);
   if (b.pierce > 0) { b.pierce--; return false; }
+  if (b.qWrap > 0) { b.qWrap--; b.a += PI; b.dmg *= 2; b.hit.length = 0; b.left = Math.max(b.left, 260); return false; }
   if (b.bounce > 0) { b.bounce--; const t = nearestTarget(b.x, b.y, 380, b.hit); b.a = t ? Math.atan2(t.y - b.y, t.x - b.x) : b.a + PI + rnd(-0.6, 0.6); b.left = Math.max(b.left, 220); return false; }
   return true;
 }
@@ -1606,13 +1849,19 @@ function movePlayer(dt) {
   else if (dashing) { ix = P.dashDirX; iy = P.dashDirY; }
   else if (G.fp.active) { const [rx, ry] = inputVector(); if (Math.abs(rx) > 0.05) G.fp.yaw += rx * 2.55 * dt; ix = Math.cos(G.fp.yaw) * -ry; iy = Math.sin(G.fp.yaw) * -ry; }
   else [ix, iy] = inputVector();
-  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1) * (airborne ? 1.45 : 1) * (G.combo ? styleRank(G.combo.count).flow : 1);
+  const rk = G.combo ? styleRank(G.combo.count) : { flow: 1 };
+  const boost = (dashing ? DASH_MULT : 1) * (P.adrenalineT > 0 ? 1.25 : 1) * (fx && fx.titanT > 0 ? 1.15 : 1) * (airborne ? 1.45 : 1) * rk.flow * (P.poisonT > 0 ? 0.8 : 1);
   const sp = st.moveSpeed * boost, dx = ix * sp * dt, dy = iy * sp * dt;
   P.moving = hyp(ix, iy) > 0.1;
   if (P.moving) { P.walk += dt * (dashing ? 20 : 12); P.lastDirX = ix; P.lastDirY = iy; if (G.fp.active) G.fp.bob += dt * (dashing ? 16 : 11); }
   if (dashing) {
-    addDashTrail(P.x, P.y, P.z || 0, fx && fx.titanT > 0 ? '#ffbe4a' : '#7cf4ff');
+    addDashTrail(P.x, P.y, P.z || 0, fx && fx.titanT > 0 ? '#ffbe4a' : (G.asc && G.asc.cometDash ? '#66f0ff' : '#7cf4ff'));
     if (Math.random() < 0.75) { P.afterimages.push({ x: P.x, y: P.y, life: 0.24, max: 0.24 }); if (P.afterimages.length > 10) P.afterimages.shift(); }
+    if (G.asc && G.asc.cometDash && G.dragon) {
+      for (const s of G.dragon.segs) if (s.alive && s.orbCd <= 0 && (s.x - P.x) ** 2 + (s.y - P.y) ** 2 < (s.r + 36) ** 2) {
+        s.orbCd = 0.25; damageSeg(s, st.damage * ascPowerMult() * 3.5 * st.dragonDamageMult, { col: '#66f0ff', label: '☄️', direct: true });
+      }
+    }
   } else if (P.moving && !airborne && (P.stepDustT -= dt) <= 0) {
     P.stepDustT = 0.16; if (fx && fx.titanT > 0) shake(1.6);
     addPart({ x: P.x + rnd(-4, 4), y: P.y + rnd(-2, 2), z: 2, vx: -ix * 18 + rnd(-8, 8), vy: -iy * 12 + rnd(-6, 6), vz: rnd(12, 26), life: 0.32, max: 0.32, col: '#b8947a', size: fx && fx.titanT > 0 ? 4.5 : 2.6, grav: 40, glow: false });
@@ -1636,12 +1885,13 @@ function movePlayer(dt) {
   }
 }
 function updatePlayer(dt) {
-  const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl(), fx = G.fx;
-  for (const k of ['invul', 'hurtT', 'muzzle', 'dashT', 'dashInvul', 'dashCd', 'adrenalineT', 'furyT']) P[k] = Math.max(0, P[k] - dt);
+  const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl(), fx = G.fx, asc = G.asc;
+  for (const k of ['invul', 'hurtT', 'muzzle', 'dashT', 'dashInvul', 'dashCd', 'adrenalineT', 'furyT', 'poisonT', 'curseFuryT']) P[k] = Math.max(0, (P[k] || 0) - dt);
   for (let i = P.afterimages.length - 1; i >= 0; i--) if ((P.afterimages[i].life -= dt) <= 0) P.afterimages.splice(i, 1);
   movePlayer(dt);
   if (st.regen > 0) healPlayer(st.regen * dt);
-  P.shield = st.shieldMax > 0 ? Math.min(st.shieldMax, P.shield + (G.time - P.lastHit > 5 ? (st.shieldMax / 3) * dt : 0)) : 0;
+  const shDelay = asc && asc.divinity ? 0.5 : 5, shRate = asc && asc.divinity ? (st.shieldMax / 2) : (st.shieldMax / 3) * (asc && asc.fortress ? 2 : 1);
+  P.shield = st.shieldMax > 0 ? Math.min(st.shieldMax, P.shield + (G.time - P.lastHit > shDelay ? shRate * dt : 0)) : 0;
   P.hp = Math.min(P.hp, st.maxHp);
   if (!(fx && (fx.drone.active || fx.swap.active))) {
     let ang = null, hasTarget = false;
@@ -1653,20 +1903,87 @@ function updatePlayer(dt) {
     else { const t = pickAutoTarget(); if (t) { ang = lead(t, 0.9); hasTarget = true; } }
     if (ang === null) ang = P.moving ? Math.atan2(P.lastDirY, P.lastDirX) : P.aim;
     let da = ang - P.aim; while (da > PI) da -= TAU; while (da < -PI) da += TAU; P.aim += da * Math.min(1, dt * 18);
-    const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1) * (fx && fx.riderT > 0 ? 1.6 : 1) * (G.combo ? styleRank(G.combo.count).flow : 1);
+    const rk = G.combo ? styleRank(G.combo.count) : { flow: 1 };
+    const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1) * (fx && fx.riderT > 0 ? 1.6 : 1) * (rk.rof || rk.flow) * (asc && asc.chronoStrike && G.combo && G.combo.count >= 15 ? 1.5 : 1);
     if ((P.fireCd -= dt) <= 0 && hasTarget) { fireVolley(ang); P.fireCd = 1 / (st.fireRate * frMult); } else if (P.fireCd < -0.2) P.fireCd = 0;
   }
   P.orbA += dt * 4.5;
   for (let k = 0; k < st.orbitals; k++) {
     const a = P.orbA + (k * TAU) / st.orbitals, ox = P.x + Math.cos(a) * 44, oy = P.y + Math.sin(a) * 44;
-    for (const s of G.dragon.segs) if (s.alive && s.orbCd <= 0 && (s.z || 0) < 34 && hyp(s.x - ox, s.y - oy) < s.r + 10) { s.orbCd = 0.35; damageSeg(s, st.damage * 0.7 * st.dragonDamageMult, { col: '#d8f2ff' }); sfx('hit'); }
-    for (const m of G.minions.slice()) if (m.alive && m.orbCd <= 0 && hyp(m.x - ox, m.y - oy) < m.r + 10) { m.orbCd = 0.35; damageMinion(m, st.damage * 0.8, { col: '#d8f2ff' }); sfx('hit'); }
+    for (const s of G.dragon.segs) if (s.alive && s.orbCd <= 0 && (s.z || 0) < 34 && hyp(s.x - ox, s.y - oy) < s.r + 10) { s.orbCd = 0.35; damageSeg(s, st.damage * ascPowerMult() * 0.7 * st.dragonDamageMult, { col: '#d8f2ff' }); sfx('hit'); }
+    for (const m of G.minions.slice()) if (m.alive && m.orbCd <= 0 && hyp(m.x - ox, m.y - oy) < m.r + 10) { m.orbCd = 0.35; damageMinion(m, st.damage * ascPowerMult() * 0.8, { col: '#d8f2ff' }); sfx('hit'); }
     for (const c of G.chests.slice()) if (canDamageChest(c) && (c.orbCd || 0) <= G.time && hyp(c.x - ox, c.y - oy) < c.r + 10) { c.orbCd = G.time + 0.35; damageChest(c, st.damage * 0.7); }
   }
+  updateAscension(dt);
   const immuneContact = (P.z || 0) > 16 || (fx && (fx.titanT > 0 || fx.riderT > 0 || fx.swap.active || fx.drone.active));
   if (!P.dead && P.dashInvul <= 0 && !immuneContact) for (const s of G.dragon.segs) {
     if (!s.alive || (s.z || 0) >= 26 || hyp(s.x - P.x, s.y - P.y) >= s.r + PR + 2) continue;
     hurtPlayer(Math.round((s.i === G.dragon.leader ? cfg.contactHead : cfg.contactBody) * lcfg.dmgMult), s); if (P.invul > 0) break;
+  }
+}
+
+function updateAscension(dt) {
+  const asc = G.asc, P = G.player, D = G.dragon, st = G.stats; if (!asc || !P || P.dead || !D) return;
+  if (asc.voidPhaseT > 0) asc.voidPhaseT = Math.max(0, asc.voidPhaseT - dt);
+  if (asc.fracT > 0) asc.fracT = Math.max(0, asc.fracT - dt);
+  const head = D.segs[D.leader], baseD = st.damage * ascPowerMult() * st.dragonDamageMult;
+  if (asc.phantomBlades > 0) {
+    for (let k = 0; k < asc.phantomBlades; k++) {
+      const a = -P.orbA * 1.35 + (k * TAU) / asc.phantomBlades, ox = P.x + Math.cos(a) * 76, oy = P.y + Math.sin(a) * 76;
+      for (const s of D.segs) if (s.alive && s.orbCd <= 0 && (s.x - ox) ** 2 + (s.y - oy) ** 2 < (s.r + 16) ** 2) { s.orbCd = 0.3; damageSeg(s, baseD * 3, { col: '#ffae52', direct: true }); }
+    }
+  }
+  if (asc.binaryStars) {
+    for (let k = 0; k < 2; k++) {
+      const a = P.orbA * 0.9 + k * PI, ox = P.x + Math.cos(a) * 98, oy = P.y + Math.sin(a) * 98;
+      for (const s of D.segs) if (s.alive && s.orbCd <= 0 && (s.x - ox) ** 2 + (s.y - oy) ** 2 < (s.r + 22) ** 2) { s.orbCd = 0.28; damageSeg(s, baseD * 4.5, { col: '#ffe878', direct: true }); }
+      for (const m of G.minions.slice()) if (m.alive && (m.x - ox) ** 2 + (m.y - oy) ** 2 < (m.r + 24) ** 2) damageMinion(m, baseD * 3, { col: '#ffe878' });
+    }
+  }
+  if (asc.pantheon) {
+    for (let k = 0; k < 6; k++) {
+      const a = P.orbA * 1.7 + (k * TAU) / 6, ox = P.x + Math.cos(a) * 62, oy = P.y + Math.sin(a) * 62;
+      for (let i = G.fireballs.length - 1; i >= 0; i--) if (!G.fireballs[i].friendly && (G.fireballs[i].x - ox) ** 2 + (G.fireballs[i].y - oy) ** 2 < 28 * 28) G.fireballs.splice(i, 1);
+      for (const s of D.segs) if (s.alive && s.orbCd <= 0 && (s.x - ox) ** 2 + (s.y - oy) ** 2 < (s.r + 16) ** 2) { s.orbCd = 0.25; damageSeg(s, baseD * 4, { col: '#fff088', direct: true }); }
+    }
+  }
+  if (asc.primordial) {
+    for (const f of G.fireballs) if (!f.friendly && (f.x - P.x) ** 2 + (f.y - P.y) ** 2 < 145 * 145) {
+      f.friendly = true; f.homing = true; f.life = 2.6; f.bossDmg = baseD * 6;
+      addRing(f.x, f.y, 4, 34, 0.24, '255,230,90', true);
+    }
+  }
+  if (asc.horizon > 0 && G.grace <= 0) {
+    for (const s of D.segs) if (s.alive && (s.x - P.x) ** 2 + (s.y - P.y) ** 2 <= 220 * 220) damageSeg(s, s.max * asc.horizon * dt, { col: '#c874ff', direct: true, quiet: true, noSteal: true });
+  }
+  if (asc.cannons > 0 && head && head.alive && (asc.cannonCd -= dt) <= 0) {
+    asc.cannonCd = 0.42; const ang = Math.atan2(head.y - P.y, head.x - P.x);
+    for (let k = 0; k < Math.min(2, asc.cannons); k++) {
+      const sgn = k === 0 ? -1 : 1; spawnBullet(ang, P.x - Math.sin(ang) * 26 * sgn, P.y + Math.cos(ang) * 26 * sgn, 0.7);
+    }
+  }
+  if (asc.ionRail && head && head.alive && (asc.ionCd -= dt) <= 0) {
+    asc.ionCd = 4; addBeam(head.x, head.y - 300, head.x, head.y, '#66f0ff', 14, 0.36); addRing(head.x, head.y, 10, 110, 0.38, '100,240,255'); sfx('laser');
+    for (const s of D.segs) if (s.alive && (s.x - head.x) ** 2 + (s.y - head.y) ** 2 < 110 * 110) damageSeg(s, baseD * 14, { label: '⚡ION', col: '#8cf5ff', direct: true });
+  }
+  if (asc.swarm && head && head.alive && (asc.swarmCd -= dt) <= 0) {
+    asc.swarmCd = 0.36; addArc(P.x, P.y, 20, head.x, head.y, head.z || 0);
+    damageSeg(head, baseD * 1.4, { col: '#9ef5ff', direct: true, quiet: true });
+  }
+  if (asc.pulsar && head && head.alive && (asc.pulsarCd -= dt) <= 0) {
+    asc.pulsarCd = 3; const tail = D.segs.slice().reverse().find((s) => s.alive) || head;
+    addBeam(P.x, P.y, head.x, head.y, '#c874ff', 14, 0.32); addBeam(head.x, head.y, tail.x, tail.y, '#e89eff', 10, 0.28); sfx('laser');
+    for (const s of D.segs) if (s.alive) damageSeg(s, baseD * 5.5, { col: '#d898ff', direct: true, quiet: true });
+    addText(head.x, head.y - 32, '⚡ PULSAR BEAM!', '#d898ff', 18);
+  }
+  if (asc.timeFracture && (asc.fracCd -= dt) <= 0) {
+    asc.fracCd = 10; asc.fracT = 2; sfx('chrono'); addRing(P.x, P.y, 12, 220, 0.5, '230,130,255');
+    addText(P.x, P.y - 42, '⏳ TIME FRACTURE · 3× DMG!', '#e89eff', 18);
+  }
+  if (asc.apocalypse && P.moving && head && head.alive && (asc.apocCd -= dt) <= 0) {
+    asc.apocCd = 0.42; const alive = D.segs.filter((s) => s.alive), tg = alive[(Math.random() * alive.length) | 0] || head;
+    addBeam(tg.x - 30, tg.y - 240, tg.x, tg.y, '#ffe878', 11, 0.26); addRing(tg.x, tg.y, 8, 86, 0.32, '255,230,115', true);
+    damageSeg(tg, baseD * 7, { label: '☄️', col: '#ffe878', direct: true });
   }
 }
 
@@ -1719,27 +2036,54 @@ function drawCard(isVault) {
   if (!deck || !deck.length) {
     deck = []; for (let i = 0; i < ups.length; i++) if (isVault ? ups[i].tier === 'mythic' : ups[i].tier !== 'mythic') deck.push(i);
     if (!deck.length) for (let i = 0; i < ups.length; i++) deck.push(i);
-    for (let i = deck.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0, t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
-    G[key] = deck;
+    shuf(deck, Math.random); G[key] = deck;
   }
   return deck.pop();
 }
-function tierLabel(tier) { return tier === 'mythic' ? '👑 MYTHIC · TOP 20%' : tier === 'rare' ? '★ RARE' : 'COMMON'; }
+function drawAscCard(topOnly) {
+  const pool = getAscUpgrades(G.level); if (!pool.length) return null;
+  const maxTier = Math.min(6, Math.floor(G.level / 15));
+  const sub = topOnly ? pool.filter((u) => u.ascTier === maxTier) : pool;
+  if (!G.ascDeck || !G.ascDeck.length || topOnly) {
+    const ids = (sub.length ? sub : pool).map((u) => u.id);
+    shuf(ids, Math.random);
+    if (topOnly) return findUpgradeById(ids[0]);
+    G.ascDeck = ids;
+  }
+  return findUpgradeById(G.ascDeck.pop()) || pool[0];
+}
+function tierLabel(tier) {
+  if (tier && tier.startsWith('asc')) { const n = Number(tier.slice(3)); return (window.ASCENSION_TIERS && window.ASCENSION_TIERS[n] && window.ASCENSION_TIERS[n].badge) || `✨ TIER ${n}`; }
+  return tier === 'mythic' ? '👑 MYTHIC · TOP 20%' : tier === 'rare' ? '★ RARE' : 'COMMON';
+}
 function showUpgrade() {
-  const ups = getUpgrades(), isVault = (G.pendingQueue.length ? G.pendingQueue[0] : 1) > 1;
-  const a = drawCard(isVault); let b = drawCard(isVault);
-  if (b === a) { const alt = drawCard(isVault); G[isVault ? 'vaultDeck' : 'deck'].unshift(b); b = alt; }
-  G.offers = [a, b];
-  setTxt($('upTitle'), isVault ? '🔐 Colored Vault Unlocked!' : '🧰 Treasure Found!');
-  setTxt($('upSub'), isVault ? 'Top 20% MYTHIC Relics — 2× POWER BONUS!' : 'Choose one relic upgrade (Common & Rare)');
+  const ups = getUpgrades(), mode = G.pendingQueue.length ? G.pendingQueue[0] : 1;
+  const isMilestone = mode === 3, isVault = mode === 2, ascAvail = G.level >= 15 && getAscUpgrades(G.level).length >= 2;
+  let pair = null;
+  if (isMilestone && ascAvail) {
+    const maxTier = Math.min(6, Math.floor(G.level / 15)), top = shuf(getAscUpgrades(G.level).filter((u) => u.ascTier === maxTier), Math.random);
+    pair = [top[0], top[1] || top[0]]; G.offers = [0, 1];
+  } else if (ascAvail && (isVault || Math.random() < 0.72)) {
+    const a = drawAscCard(isVault); let b = drawAscCard(isVault);
+    if (!b || b.id === a.id) b = getAscUpgrades(G.level).find((u) => u.id !== a.id) || a;
+    pair = [a, b]; G.offers = [0, 1];
+  } else {
+    const a = drawCard(isVault); let b = drawCard(isVault);
+    if (b === a) { const alt = drawCard(isVault); G[isVault ? 'vaultDeck' : 'deck'].unshift(b); b = alt; }
+    G.offers = [a, b]; pair = [ups[a], ups[b]];
+  }
+  G.offerObjs = pair;
+  const maxTier = Math.min(6, Math.floor(G.level / 15)), tInfo = window.ASCENSION_TIERS && window.ASCENSION_TIERS[maxTier];
+  setTxt($('upTitle'), isMilestone ? `✨ Ascension Tier ${maxTier} Unlocked!` : (isVault ? '🔐 Colored Vault Unlocked!' : (pair[0].ascTier ? '⚡ Ascended Relic Found!' : '🧰 Treasure Found!')));
+  setTxt($('upSub'), isMilestone && tInfo ? `${tInfo.name} — Choose your Ascension Power!` : (isVault ? (pair[0].ascTier ? 'Ascension Vault — 2× POWER BONUS!' : 'Top 20% MYTHIC Relics — 2× POWER BONUS!') : (pair[0].ascTier ? 'High-Level Ascension Relics (Levels 15–90+)' : 'Choose one relic upgrade (Common & Rare)')));
   const box = $('cards'); box.innerHTML = '';
-  G.offers.forEach((ui, i) => {
-    const u = ups[ui], have = G.picks[u.id] || 0, tier = u.tier || 'common', el = document.createElement('button');
+  pair.forEach((u, i) => {
+    const have = G.picks[u.id] || 0, tier = u.tier || 'common', el = document.createElement('button');
     el.className = `card tier-${tier}`;
     el.innerHTML = `<span class="tier"></span><span class="em"></span><span class="nm"></span><span class="ds"></span><span class="lv"></span><span class="ky">KEY ${i + 1}</span>`;
     el.querySelector('.tier').textContent = tierLabel(tier); el.querySelector('.em').textContent = u.emoji;
     el.querySelector('.nm').textContent = (isVault ? '2× ' : '') + u.name; el.querySelector('.ds').textContent = u.desc;
-    el.querySelector('.lv').textContent = isVault ? 'Vault Bonus: Applies TWICE!' : (have ? `Stacked ×${have}` : 'New Relic');
+    el.querySelector('.lv').textContent = isVault ? 'Vault Bonus: Applies TWICE!' : (have ? `Stacked ×${have}` : (u.ascTier ? `Tier ${u.ascTier} Ascension` : 'New Relic'));
     el.addEventListener('click', () => pickUpgrade(i)); box.appendChild(el);
   });
   G.modalT = performance.now(); G.state = 'upgrade'; showScreen('upmodal'); $('banner').classList.remove('on'); input.mouseDown = false;
@@ -1752,18 +2096,18 @@ function applyUpgrade(up) {
 }
 function pickUpgrade(i) {
   if (G.state !== 'upgrade' || !G.offers || performance.now() - G.modalT < 350) return;
-  const up = getUpgrades()[G.offers[i]], mult = G.pendingQueue.length ? G.pendingQueue.shift() : 1;
+  const up = (G.offerObjs && G.offerObjs[i]) || getUpgrades()[G.offers[i]], mode = G.pendingQueue.length ? G.pendingQueue.shift() : 1, mult = mode === 2 ? 2 : 1;
   for (let k = 0; k < mult; k++) applyUpgrade(up);
   G.pending = Math.max(0, G.pending - 1); sfx('pick');
-  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, up.tier === 'mythic' ? '#f3b8ff' : '#ffe066', mult > 1 ? 18 : 16);
-  G.offers = null; G.player.invul = Math.max(G.player.invul, 0.8);
+  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, up.ascTier ? '#ffe878' : (up.tier === 'mythic' ? '#f3b8ff' : '#ffe066'), mult > 1 ? 18 : 16);
+  G.offers = null; G.offerObjs = null; G.player.invul = Math.max(G.player.invul, 0.8);
   if (G.pending > 0) { showUpgrade(); return; }
   G.state = 'playing'; showScreen(null); updateHUD(true);
 }
 function renderUpgradeChips() {
   const box = $('upgrades'); if (!box) return; box.innerHTML = '';
-  const ups = getUpgrades(), rk = { mythic: 0, rare: 1, common: 2 }, active = []; let total = 0;
-  for (const id in G.picks) { const cnt = G.picks[id] | 0; if (cnt <= 0) continue; const u = ups.find((x) => x.id === id); if (u) { total += cnt; active.push({ u, cnt, r: rk[u.tier || 'common'] ?? 2 }); } }
+  const rk = { asc6: -6, asc5: -5, asc4: -4, asc3: -3, asc2: -2, asc1: -1, mythic: 0, rare: 1, common: 2 }, active = []; let total = 0;
+  for (const id in G.picks) { const cnt = G.picks[id] | 0; if (cnt <= 0) continue; const u = findUpgradeById(id); if (u) { total += cnt; active.push({ u, cnt, r: rk[u.tier || 'common'] ?? 2 }); } }
   active.sort((a, b) => a.r - b.r || b.cnt - a.cnt);
   const exp = !!G._upgradesExpanded, shown = exp ? active : active.slice(0, 4);
   box.classList.toggle('expanded', exp);
@@ -1798,7 +2142,7 @@ function updateHUD(force) {
   setTxt($('hptext'), Math.ceil(P.hp) + ' / ' + Math.round(st.maxHp) + (P.shield > 0.5 ? '  🛡' + Math.ceil(P.shield) : ''));
   const dashReady = P.dashCd <= 0;
   setW($('dashfill'), dashReady ? 1 : 1 - P.dashCd / DASH_CD);
-  setTxt($('dashtext'), P.furyT > 0 ? `⚡ FURY ${P.furyT.toFixed(1)}s` : (dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`));
+  setTxt($('dashtext'), P.poisonT > 0 ? `☠️ POISON ${P.poisonT.toFixed(1)}s` : (P.curseFuryT > 0 ? `🩸 2× CURSE ${P.curseFuryT.toFixed(1)}s` : (P.furyT > 0 ? `⚡ FURY ${P.furyT.toFixed(1)}s` : (dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`))));
   if ($('dashbtn')) $('dashbtn').classList.toggle('cd', !dashReady);
   if ($('potionbtn')) $('potionbtn').classList.toggle('empty', P.potions <= 0); setTxt($('potioncnt'), String(P.potions));
   const ib = $('itembtn'), activeIt = P.itemId && ITEMS[P.itemId] ? ITEMS[P.itemId] : null;
@@ -1806,7 +2150,7 @@ function updateHUD(force) {
   setTxt($('itemicon'), activeIt ? activeIt.emoji : '💣'); setTxt($('itemcnt'), String(P.itemCount || 0));
   setTxt($('dname'), `LVL ${G.level} · ${lcfg.name}`);
   let sum = 0; for (const s of D.segs) if (s.alive) sum += s.hp;
-  setW($('dfill'), sum / D.totalMax); setTxt($('dtext'), `${D.aliveCount}/${D.segCount || SEGMENTS} scales`); setTxt($('chestcount'), '🧰 ' + G.opened);
+  setW($('dfill'), sum / D.totalMax); setTxt($('dtext'), `${D.aliveCount}/${D.segCount || SEGMENTS} · ${fmtNum(sum)} HP`); setTxt($('chestcount'), '🧰 ' + G.opened);
   const fb = $('fpbadge'); if (fb) { fb.classList.toggle('on', G.fp.active); if (G.fp.active) setTxt(fb, `👁️ FIRST-PERSON · ${Math.ceil(G.fp.t)}s [V]`); }
   const fxb = $('fxbadge'), fx = G.fx;
   if (fxb && fx) {
@@ -1864,6 +2208,7 @@ G.debug = {
   damagePlayer(n) { G.player.invul = 0; G.player.dashInvul = 0; hurtPlayer(n); },
   teleportToNode(id) { const p = nodePos(id); G.player.x = p.x; G.player.y = p.y; },
   give(idx) { applyUpgrade(getUpgrades()[idx]); },
+  giveAsc(id) { const u = findUpgradeById(id); if (u) applyUpgrade(u); return !!u; },
   giveItem(id) { return giveItem(id); }, usePotion() { return usePotion(); }, useItem() { return useActiveItem(); },
   nextLevel() { nextLevel(); },
   setLevel(n) { G.level = Math.max(1, n | 0); newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true); },
@@ -1881,11 +2226,11 @@ G.debug = {
 
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
-  updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, sanitizeStats, dragonSpeed,
+  updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, getAscUpgrades, findUpgradeById, sanitizeStats, dragonSpeed,
   pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest, breakMetalChest,
   toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, triggerJump, startDragonFlight,
   usePotion, useActiveItem, giveItem, nextLevel, spawnMinion, damageMinion, addCombo, checkBossPhases, isSolidTile, walkable,
-  checkSynergies, styleRank, distField,
+  checkSynergies, styleRank, distField, ascPowerMult, spawnPickup, spawnPoisonPickup, hitPoisonOrb, updatePickups, fmtNum,
 };
 
 function updateBridges(dt) {
@@ -1953,6 +2298,7 @@ function update(dt) {
   if (openWood < 2) G.chestTimer = Math.min(G.chestTimer, 3);
   if ((G.chestTimer -= dt) <= 0) { if (openWood < 6) spawnChest(); G.chestTimer = 17; }
   if ((G.pickupTimer -= dt) <= 0) { spawnMapPickup(); G.pickupTimer = 13; }
+  if (G.grace <= 0 && (G.poisonTimer -= dt) <= 0) { spawnPoisonPickup(); G.poisonTimer = 14; }
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active))) showUpgrade();
   updateHUD();
@@ -1967,6 +2313,7 @@ function stepEffects(dt) {
   for (let i = G.texts.length - 1; i >= 0; i--) { const t = G.texts[i]; t.y += t.vy * dt * 0.5; if ((t.life -= dt) <= 0) swapPop(G.texts, i); }
   for (let i = G.arcs.length - 1; i >= 0; i--) if ((G.arcs[i].life -= dt) <= 0) swapPop(G.arcs, i);
   for (let i = G.rings.length - 1; i >= 0; i--) if ((G.rings[i].life -= dt) <= 0) swapPop(G.rings, i);
+  for (let i = G.beams.length - 1; i >= 0; i--) if ((G.beams[i].life -= dt) <= 0) swapPop(G.beams, i);
 }
 
 // ============================================================ pre-rendered sprite atlas (zero per-frame gradients!)
@@ -2390,12 +2737,41 @@ function drawPlayer(P) {
     ctx.fillStyle = '#5bb8ff'; ctx.beginPath(); ctx.arc(gx0 + ax * 5, gy0 + ay * 5, 3.2, 0, TAU); ctx.fill();
     if (P.muzzle > 0) ctx.drawImage(SPR.glowBullet, gx0 + ax * (len + 4) - 12, gy0 + ay * (len + 4) - 12, 24, 24);
   };
+  const asc = G.asc, ascT = Math.max(asc ? asc.tier : 0, Math.min(6, Math.floor(G.level / 15)));
+  if (ascT >= 1) {
+    const aCols = ['', 'glowOrange', 'glowGold', 'glowCyan', 'glowPurple', 'glowPurple', 'glowGold'];
+    ctx.globalAlpha = 0.34 + 0.16 * Math.sin(G.time * 6);
+    const gs = 46 + ascT * 8; ctx.drawImage(SPR[aCols[ascT]] || SPR.glowGold, sx - gs * 0.5, sy - gs * 0.68, gs, gs); ctx.globalAlpha = 1;
+  }
+  if (ascT >= 2) {
+    // Flowing Ascended Warlord cape + energy wings (expanded when airborne or Tier 5+)
+    const wingSpan = (P.z > 2 || ascT >= 5) ? 24 + ascT * 3 : 14 + ascT * 1.5;
+    const flap = Math.sin(G.time * 10) * 5, wCol = ascT >= 6 ? 'rgba(255,240,128,0.82)' : ascT >= 5 ? 'rgba(255,120,235,0.75)' : ascT >= 4 ? 'rgba(195,115,255,0.7)' : ascT >= 3 ? 'rgba(105,240,255,0.68)' : 'rgba(255,195,70,0.68)';
+    ctx.fillStyle = wCol; ctx.beginPath();
+    ctx.moveTo(sx - 4, sy - 20 - bob); ctx.lineTo(sx - wingSpan, sy - 32 - bob + flap); ctx.lineTo(sx - wingSpan * 0.72, sy - 11 - bob); ctx.closePath();
+    ctx.moveTo(sx + 4, sy - 20 - bob); ctx.lineTo(sx + wingSpan, sy - 32 - bob + flap); ctx.lineTo(sx + wingSpan * 0.72, sy - 11 - bob); ctx.closePath(); ctx.fill();
+  }
   if (ay < -0.2) drawGun();
   ctx.drawImage(SPR.pBody, sx - 14, sy - 30 - bob); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5 - bob);
-  ctx.fillStyle = '#fff'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 26.5 - bob + ay * 1.5, 2.5, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = '#0e1726'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 3, sy - 26.5 - bob + ay * 2, 1.35, 0, TAU); ctx.fill(); }
+  if (ascT >= 2) {
+    // Crown / Halo / Horns scaling with Ascension Tier 2 -> 6
+    ctx.strokeStyle = ascT >= 6 ? '#fff6a6' : ascT >= 5 ? '#ff78e8' : ascT >= 4 ? '#c874ff' : ascT >= 3 ? '#66f0ff' : '#ffd84a';
+    ctx.lineWidth = ascT >= 4 ? 2.4 : 1.9;
+    ell(sx, sy - 41 - bob, 11 + ascT, 3.8 + ascT * 0.4); ctx.stroke();
+    if (ascT >= 4) { ctx.strokeStyle = 'rgba(255,245,160,0.75)'; ctx.lineWidth = 1.5; ell(sx, sy - 16 - bob, 22 + ascT * 1.5, 9 + ascT * 0.8); ctx.stroke(); }
+    if (ascT >= 5) {
+      ctx.strokeStyle = ascT >= 6 ? '#ffe878' : '#ff78e8'; ctx.lineWidth = 1.6;
+      const ra = G.time * 2.4; ctx.beginPath();
+      for (let i = 0; i < 6; i++) { const a0 = ra + (i * TAU) / 6; ctx.moveTo(sx + Math.cos(a0) * 20, sy - 16 + Math.sin(a0) * 10); ctx.lineTo(sx + Math.cos(a0 + 0.35) * 24, sy - 16 + Math.sin(a0 + 0.35) * 12); }
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = ascT >= 6 ? '#fff49c' : ascT >= 4 ? '#e8a8ff' : '#fff'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 26.5 - bob + ay * 1.5, 2.5, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = ascT >= 5 ? '#ff2a9d' : '#0e1726'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 3, sy - 26.5 - bob + ay * 2, 1.35, 0, TAU); ctx.fill(); }
   if (ay >= -0.2) drawGun();
   ctx.globalAlpha = 1;
+  if (P.poisonT > 0) { ctx.strokeStyle = '#7cff3a'; ctx.lineWidth = 2.6; ell(sx, sy - 16, 21, 25); ctx.stroke(); }
+  if (P.curseFuryT > 0) { ctx.strokeStyle = '#ff2b6e'; ctx.lineWidth = 2.6; ell(sx, sy - 16, 23, 27); ctx.stroke(); }
   if (P.furyT > 0) { ctx.strokeStyle = '#ffe34d'; ctx.lineWidth = 2.4; ell(sx, sy - 15, 20, 24); ctx.stroke(); }
   if (P.adrenalineT > 0) { ctx.strokeStyle = 'rgba(120,248,255,0.65)'; ctx.lineWidth = 2; ell(sx, sy - 15, 16, 20); ctx.stroke(); }
   if (P.shield > 0.5) { ctx.strokeStyle = `rgba(130,225,255,${0.4 + 0.4 * (P.shield / Math.max(1, st.shieldMax))})`; ctx.lineWidth = 2.2; ell(sx, sy - 16, 18, 22); ctx.stroke(); ctx.fillStyle = 'rgba(110,200,255,0.14)'; ctx.fill(); }
@@ -2406,6 +2782,27 @@ function drawPlayer(P) {
     ctx.fillStyle = '#e8fbff'; ctx.strokeStyle = '#38b6ff'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(0, -4.5); ctx.lineTo(10, 0); ctx.lineTo(0, 4.5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
   }
+  if (asc && asc.phantomBlades > 0) for (let k = 0; k < asc.phantomBlades; k++) {
+    const a = -P.orbA * 1.35 + (k * TAU) / asc.phantomBlades, ox = P.x + Math.cos(a) * 76, oy = P.y + Math.sin(a) * 76;
+    ctx.save(); ctx.translate(ox + SKX * oy, SKY * oy - 16 - zOff); ctx.rotate(-P.orbA * 4);
+    ctx.fillStyle = '#ffcb6b'; ctx.strokeStyle = '#ff5a10'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(0, -5.5); ctx.lineTo(14, 0); ctx.lineTo(0, 5.5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  if (asc && asc.cannons > 0) for (let k = 0; k < Math.min(2, asc.cannons); k++) {
+    const sgn = k === 0 ? -1 : 1, cx = P.x - Math.sin(P.aim) * 26 * sgn, cy = P.y + Math.cos(P.aim) * 26 * sgn;
+    const csx = cx + SKX * cy, csy = SKY * cy - 22 - zOff + Math.sin(G.time * 7 + k) * 3;
+    ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#6b2c06'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(csx, csy, 5.5, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  if (asc && asc.binaryStars) for (let k = 0; k < 2; k++) {
+    const a = P.orbA * 0.9 + k * PI, ox = P.x + Math.cos(a) * 98, oy = P.y + Math.sin(a) * 98, bsx = ox + SKX * oy, bsy = SKY * oy - 18 - zOff;
+    ctx.drawImage(SPR.glowGold, bsx - 22, bsy - 22, 44, 44); ctx.fillStyle = '#fff5a8'; ctx.beginPath(); ctx.arc(bsx, bsy, 7, 0, TAU); ctx.fill();
+  }
+  if (asc && asc.pantheon) for (let k = 0; k < 6; k++) {
+    const a = P.orbA * 1.7 + (k * TAU) / 6, ox = P.x + Math.cos(a) * 62, oy = P.y + Math.sin(a) * 62;
+    ctx.save(); ctx.translate(ox + SKX * oy, SKY * oy - 16 - zOff); ctx.rotate(a + PI / 2);
+    ctx.fillStyle = '#fff399'; ctx.strokeStyle = '#ff9820'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(4, 2); ctx.lineTo(0, 7); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
 }
 
 function drawPickups() {
@@ -2413,11 +2810,19 @@ function drawPickups() {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '18px system-ui,sans-serif';
   for (const pk of G.pickups) {
     const it = ITEMS[pk.id]; if (!it) continue;
-    const sx = pk.x + SKX * pk.y, sy = SKY * pk.y; if (!inView(sx, sy, 40)) continue;
-    const bob = Math.sin(G.time * 4.5 + pk.phase) * 4;
-    drawShadow(sx, sy, 12, 5.5, 0.34); ctx.drawImage(SPR[it.glow] || SPR.glowGold, sx - 26, sy - 42 + bob, 52, 52);
-    ctx.fillStyle = 'rgba(18,8,5,0.82)'; ctx.strokeStyle = it.col; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx, sy - 15 + bob, 13, 0, TAU); ctx.fill(); ctx.stroke();
+    const sx = pk.x + SKX * pk.y, sy = SKY * pk.y; if (!inView(sx, sy, 48)) continue;
+    const bob = Math.sin(G.time * 4.5 + pk.phase) * 4, isHaz = it.slot === 'hazard';
+    drawShadow(sx, sy, 12, 5.5, 0.34);
+    if (isHaz) {
+      const pulse = 18 + Math.sin(G.time * 9 + pk.phase) * 4;
+      ctx.strokeStyle = pk.id === 'poison_orb' ? 'rgba(124,255,58,0.75)' : 'rgba(255,43,110,0.82)';
+      ctx.lineWidth = 2; ell(sx, sy, pulse, pulse * SKY); ctx.stroke();
+    }
+    ctx.drawImage(SPR[it.glow] || SPR.glowGold, sx - 26, sy - 42 + bob, 52, 52);
+    ctx.fillStyle = pk.flash > 0 ? '#fff' : (isHaz ? 'rgba(18,30,8,0.92)' : 'rgba(18,8,5,0.82)');
+    ctx.strokeStyle = it.col; ctx.lineWidth = isHaz ? 2.5 : 2; ctx.beginPath(); ctx.arc(sx, sy - 15 + bob, 13, 0, TAU); ctx.fill(); ctx.stroke();
     ctx.fillText(it.emoji, sx, sy - 14.5 + bob);
+    if (pk.id === 'poison_orb' && pk.hp > 0 && pk.hp < 3) hpBar(sx, sy - 33 + bob, 24, pk.hp / 3, '#7cff3a');
   }
   ctx.textBaseline = 'alphabetic';
 }
@@ -2607,6 +3012,20 @@ function drawWorld() {
       ctx.lineTo(x2, y2);
     }
     if (anyArc) ctx.stroke();
+  }
+  if (G.beams && G.beams.length) {
+    ctx.lineCap = 'round';
+    for (const bm of G.beams) {
+      const a = clamp(bm.life / bm.max, 0, 1);
+      const x1 = bm.x1 + SKX * bm.y1, y1 = SKY * bm.y1 - 16, x2 = bm.x2 + SKX * bm.y2, y2 = SKY * bm.y2 - 16;
+      ctx.globalAlpha = a * 0.45; ctx.strokeStyle = bm.col; ctx.lineWidth = bm.w * 2 * a; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.globalAlpha = a; ctx.strokeStyle = '#fff'; ctx.lineWidth = bm.w * 0.65 * a; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (G.asc && G.asc.weakpoint && D && G.asc.weakSeg >= 0 && D.segs[G.asc.weakSeg] && D.segs[G.asc.weakSeg].alive) {
+    const ws = D.segs[G.asc.weakSeg], wx = ws.x + SKX * ws.y, wy = SKY * ws.y - 16 - (ws.z || 0);
+    ctx.strokeStyle = '#ffe866'; ctx.lineWidth = 2.6; ell(wx, wy, ws.dr + 6, (ws.dr + 6) * 0.72); ctx.stroke();
   }
   if (G.parts.length) {
     let lastCol = '';
@@ -2841,7 +3260,9 @@ function renderFirstPerson(ox, oy) {
 }
 
 function drawAnomalyPostFx(camX, camY, curZoom, mirror, isFP) {
-  const fx = G.fx; if (!fx || G.state === 'title') return;
+  const fx = G.fx, P = G.player; if (!fx || G.state === 'title') return;
+  if (P && P.poisonT > 0) { ctx.fillStyle = 'rgba(72,210,36,0.1)'; ctx.fillRect(0, 0, cw, ch); ctx.strokeStyle = 'rgba(124,255,58,0.68)'; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, cw - 5, ch - 5); }
+  if (P && P.curseFuryT > 0) { ctx.strokeStyle = 'rgba(255,43,110,0.65)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, cw - 4, ch - 4); }
   if (fx.chronoT > 0) { ctx.fillStyle = 'rgba(35,155,255,0.12)'; ctx.fillRect(0, 0, cw, ch); ctx.strokeStyle = 'rgba(95,235,255,0.58)'; ctx.lineWidth = 4; ctx.strokeRect(2, 2, cw - 4, ch - 4); }
   if (fx.mirrorT > 0) {
     ctx.fillStyle = 'rgba(170,65,255,0.09)'; ctx.fillRect(0, 0, cw, ch); ctx.strokeStyle = 'rgba(218,125,255,0.72)'; ctx.lineWidth = 5; ctx.strokeRect(2.5, 2.5, cw - 5, ch - 5);

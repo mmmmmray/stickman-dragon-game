@@ -124,7 +124,8 @@ export class GameLobby {
   getLobbyPayload() {
     const activeCount = this.sessions.size, reservedCount = this.invites.size;
     const players = [...this.sessions.values()].map((s) => summarize(s, this.frames)).sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
-    return { maxPlayers: MAX_PLAYERS, activeCount, reservedCount, waitlistCount: this.waitlist.length, spotsLeft: Math.max(0, MAX_PLAYERS - activeCount - reservedCount), emailConfigured: this.emailConfigured(), players, leaderboard: this.leaderboard };
+    const windEvent = (this.windEvent && Date.now() - this.windEvent.at < 45000) ? this.windEvent : null;
+    return { maxPlayers: MAX_PLAYERS, activeCount, reservedCount, waitlistCount: this.waitlist.length, spotsLeft: Math.max(0, MAX_PLAYERS - activeCount - reservedCount), emailConfigured: this.emailConfigured(), players, leaderboard: this.leaderboard, windEvent };
   }
 
   send(ws, msg) { try { ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)); } catch (_) {} }
@@ -332,6 +333,7 @@ export class GameLobby {
       this.leaderboard.push(entry);
       this.leaderboard.sort((a, b2) => b2.score - a.score || b2.level - a.level);
       if (this.leaderboard.length > MAX_LB) this.leaderboard.length = MAX_LB;
+      if (entry.victory && entry.level >= 15) this.windEvent = { id: entry.id, by: entry.name, level: entry.level, at: now };
       await this.save(true); this.broadcastLobby(true);
       const rank = this.leaderboard.findIndex((e) => e.id === entry.id) + 1;
       return json({ ok: true, rank: rank || null, entry, leaderboard: this.leaderboard });

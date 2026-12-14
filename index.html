@@ -130,6 +130,7 @@
   .card.tier-asc6 { border-color: #fff3a6; background: linear-gradient(165deg, #7d5208 0%, #441654 55%, #160524 100%); box-shadow: 0 9px 0 #663d06, 0 20px 56px rgba(255,235,120,0.7); }
   .card[class*="tier-asc"] .tier { background: rgba(255,255,255,0.16); border-color: currentColor; color: #fff7c8; }
   .chip.tier-asc1,.chip.tier-asc2,.chip.tier-asc3,.chip.tier-asc4,.chip.tier-asc5,.chip.tier-asc6 { border-color: #ffe478; background: linear-gradient(135deg, rgba(130,36,165,0.88), rgba(220,120,25,0.85)); color: #fff8cc; }
+  .chip.tier-forbidden { border-color: #f3b8ff; background: linear-gradient(135deg, rgba(120,22,190,0.95), rgba(215,135,20,0.92)); color: #fff8d6; box-shadow: 0 0 12px rgba(218,125,255,0.65); }
   .card .em { font-size: clamp(36px, 7.5vw, 58px); display: inline-flex; align-items: center; justify-content: center; width: clamp(62px, 12vw, 84px); height: clamp(62px, 12vw, 84px); border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255, 215, 100, 0.28), rgba(20, 6, 2, 0.55)); border: 1.5px solid rgba(255, 210, 95, 0.45); box-shadow: inset 0 2px 8px rgba(0,0,0,0.5), 0 0 16px rgba(255, 165, 40, 0.25); }
   .card .nm { font-size: clamp(16px, 3vw, 21px); font-weight: 900; margin-top: 10px; color: #ffe075; display: block; }
   .card .ds { font-size: clamp(12px, 2vw, 14.5px); margin-top: 6px; color: #ffebd8; display: block; line-height: 1.4; }
@@ -255,6 +256,8 @@
   .codex-list { max-height: 46vh; overflow-y: auto; display: grid; gap: 8px; margin: 10px 0 14px; text-align: left; }
   .codex-item { cursor: pointer; padding: 10px 12px; border-radius: 12px; background: rgba(45,18,8,0.85); border: 1px solid rgba(255,205,120,0.35); color: #ffeed6; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .codex-item:hover { border-color: #ffe078; background: rgba(74,30,12,0.92); }
+  #journal-toast { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%) translateY(16px); z-index: 65; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; background: linear-gradient(180deg, #6b3614, #3d1b07); border: 2px solid #ffe078; color: #fff5d6; padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 900; box-shadow: 0 10px 28px rgba(0,0,0,0.72), 0 0 18px rgba(255,215,90,0.35); cursor: pointer; max-width: 92vw; text-align: center; }
+  #journal-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
   @media (max-width: 560px) { .wiz-chests { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -516,10 +519,11 @@
 </div>
 
 <div id="online-toast"></div>
+<button id="journal-toast" type="button">📖 0.01% Journal Found — Click or Press [B] to Read</button>
 
-<script src="upgrades.js?v=20261216"></script>
-<script src="journal.js?v=20261216"></script>
-<script src="core.js?v=20261216"></script>
-<script src="online.js?v=20261216"></script>
+<script src="upgrades.js?v=20261217"></script>
+<script src="journal.js?v=20261217"></script>
+<script src="core.js?v=20261217"></script>
+<script src="online.js?v=20261217"></script>
 </body>
 </html>

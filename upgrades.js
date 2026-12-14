@@ -210,4 +210,47 @@
     mkAsc('asc_divinity', 'Divinity Shield', '🛡️', 6, '100% shield in 2s + blocked hits fire 5× beam', function (s, a) { a.divinity = 1; add(s, 'shieldMax', 120, 0, 600); }),
     mkAsc('asc_infinity', 'Infinity Spiral', '♾️', 6, '+50% multiplicative damage per level cleared 90+', function (s, a) { a.infinity = (a.infinity || 0) + 0.5; })
   ];
+
+  // ============================================================
+  // 10 BEYOND-ASCENSION FORBIDDEN RELICS (Secret Northern Island Wizard Chest #2)
+  // ============================================================
+  function mkForb(id, name, emoji, desc, applyFn) {
+    return { id: id, name: name, emoji: emoji, tier: 'forbidden', desc: desc, apply: applyFn };
+  }
+  window.FORBIDDEN_RELICS = [
+    mkForb('forb_chronos_eraser', 'Chronos Eraser', '⏳', 'Freezes all shifting bridges solid, halts Magma Floods & rewinds death 1×/level', function (s, a, g) {
+      a.forbChronos = 1; a.chronosRewind = 1; a.mult = (a.mult || 1) * 2.5;
+      if (g && g.fx) { g.fx.floodT = 0; g.fx.floodWarn = 0; g.fx.floodDone = true; }
+      if (g && g.M && g.M.bridges) for (var i = 0; i < g.M.bridges.length; i++) { var b = g.M.bridges[i]; b.open = false; b.state = 'up'; b.shift = 0; b.warnFrac = 0; }
+    }),
+    mkForb('forb_bloodline_pact', 'Bloodline Pact', '🐉', 'Summons a permanent 12-segment Friendly Mini-Wyrm that fights & fetches loot!', function (s, a, g) {
+      a.forbMiniWyrm = 1; a.mult = (a.mult || 1) * 2.5;
+      if (g) g.dragonTamer = (g.dragonTamer || 0) + 1;
+    }),
+    mkForb('forb_pocket_rift', 'Pocket Rift Gun', '🕳️', 'Every 5th shot opens A↔B portals that reflect enemy fireballs @15× & teleport you!', function (s, a) {
+      a.forbPocketRift = 1; a.mult = (a.mult || 1) * 2.5;
+    }),
+    mkForb('forb_mirror_army', 'Mirror Army (4× Squad)', '🪞', '4 permanent holographic stickmen march in diamond formation firing synced volleys!', function (s, a) {
+      a.forbMirrorArmy = 1; a.mult = (a.mult || 1) * 2.5;
+    }),
+    mkForb('forb_reality_sever', 'Reality Sever', '⚡', 'Every 20 hits severs the dragon’s back half & rains 3 free chests!', function (s, a) {
+      a.forbRealitySever = 1; a.mult = (a.mult || 1) * 3;
+    }),
+    mkForb('forb_gravity_crown', 'Gravity Crown', '🌌', 'Magnetizes all keys, potions & loot while orbiting away enemy fireballs!', function (s, a) {
+      a.forbGravityCrown = 1; a.mult = (a.mult || 1) * 2.5; add(s, 'shieldMax', 60, 0, 600);
+    }),
+    mkForb('forb_fate_dice', 'Fate-Breaker Dice', '🎲', '3-choice chests everywhere & claim BOTH top upgrades from every chest/vault!', function (s, a) {
+      a.forbFateDice = 1; a.mult = (a.mult || 1) * 2.5;
+    }),
+    mkForb('forb_world_soul', 'World-Soul Overdrive', '🔥', 'Continuous Aimed Orbital Sun-Beam that melts Metal Vaults & scales with Level²!', function (s, a) {
+      a.forbWorldSoul = 1; a.mult = (a.mult || 1) * 3;
+    }),
+    mkForb('forb_permanent_wings', 'Permanent Wings', '🪽', 'Permanent free-flight off the lava grid — cross chasms & visit North Island anytime!', function (s, a) {
+      a.forbWings = 1; a.mult = (a.mult || 1) * 2.5; add(s, 'moveSpeed', 30, 0, 320);
+    }),
+    mkForb('forb_boss_swap_crown', 'Boss-Swap Crown', '👑', 'Press [E] every 25s for On-Demand Golden Dragon Morph (8s flight + mega-fire)!', function (s, a, g) {
+      a.forbBossMorph = 1; a.bossMorphCd = 0; a.mult = (a.mult || 1) * 3;
+      if (g) g.dragonTamer = (g.dragonTamer || 0) + 2;
+    })
+  ];
 })();

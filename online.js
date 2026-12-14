@@ -415,7 +415,11 @@ setInterval(async () => {
     const sn = window.__game?.getSpectateSnapshot?.();
     try {
       const r = await api('/api/heartbeat', 'POST', { sessionId: O.sessionId, name: O.name, device: O.device, ...(sn ? sn.stats : {}), frame: (O.ws?.readyState !== 1 && sn) ? sn.frame : undefined });
-      if (r.data?.lobby) O.lobby = r.data.lobby;
+      if (r.data?.lobby) {
+        O.lobby = r.data.lobby;
+        const w = r.data.lobby.windEvent;
+        if (w && w.id && w.id !== O.lastWindId) { O.lastWindId = w.id; window.__game?.fn?.spawnWindJournalPage?.(w); }
+      }
       if (r.status === 404) { O.sessionId = ''; await joinArena(); } else renderOnlineBar();
     } catch (_) {}
   } else if (O.status === 'full') {

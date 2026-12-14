@@ -115,13 +115,15 @@ const FALLBACK_UPGRADES = [
 ];
 const getUpgrades = () => (Array.isArray(window.UPGRADES) && window.UPGRADES.length >= 2 ? window.UPGRADES : FALLBACK_UPGRADES);
 const getAscUpgrades = (lvl) => (Array.isArray(window.ASCENSION_UPGRADES) ? window.ASCENSION_UPGRADES.filter((u) => lvl >= u.minLvl) : []);
-const findUpgradeById = (id) => getUpgrades().find((x) => x.id === id) || (Array.isArray(window.ASCENSION_UPGRADES) && window.ASCENSION_UPGRADES.find((x) => x.id === id)) || null;
+const getForbiddenRelics = () => (Array.isArray(window.FORBIDDEN_RELICS) ? window.FORBIDDEN_RELICS : []);
+const findUpgradeById = (id) => getUpgrades().find((x) => x.id === id) || (Array.isArray(window.ASCENSION_UPGRADES) && window.ASCENSION_UPGRADES.find((x) => x.id === id)) || getForbiddenRelics().find((x) => x.id === id) || null;
 function makeDefaultAsc() {
   return {
     tier: 0, mult: 1, pctHp: 0, execCap: 0, bonusCrit: 0, phantomBlades: 0, afterburner: 0, resonance: 0,
     cannons: 0, railOvd: 0, vaultMastery: 0, horizon: 0, endless: 0, infinity: 0,
     levelMult: 1, vaultBonus: 1, crimsonStack: 0, shotCount: 0, hitCount: 0, weakSeg: -1,
     ionCd: 4, swarmCd: 0.35, pulsarCd: 3, fracCd: 10, fracT: 0, apocCd: 0.45, cannonCd: 0.32, beamCd: 0, voidPhaseT: 0,
+    chronosRewind: 0, worldSoulCd: 0.35, bossMorphCd: 0, mirrorArmyCd: 0.35, severCount: 0, portalCd: 0,
   };
 }
 
@@ -538,6 +540,7 @@ function newGame(isPreview, carryOver) {
     if (prevAsc.endless > 0) prevAsc.levelMult *= (1 + prevAsc.endless);
     if (prevAsc.infinity > 0 && G.level >= 90) prevAsc.levelMult *= (1 + prevAsc.infinity);
     if (prevAsc.anchor && G.level % 5 === 0) stats.reviveCharges = Math.min(6, Math.max(stats.reviveCharges, 1));
+    if (prevAsc.forbChronos) prevAsc.chronosRewind = 1;
     prevAsc.weakSeg = -1; prevAsc.crimsonStack = 0;
   }
   const P = {
@@ -556,11 +559,14 @@ function newGame(isPreview, carryOver) {
     parts: [], texts: [], arcs: [], rings: [], beams: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
     picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], ascDeck: carryOver ? (G.ascDeck || []) : [], offers: null, shake: 0, flash: 0,
     dragonTamer: carryOver ? (G.dragonTamer || 0) : 0, forbidden: carryOver ? (G.forbidden || []) : [], wizard: { open: false, chests: [] }, journalPage: null,
+    journalDrops: [], portals: null, miniWyrm: null, keylessVaults: 0, floodUnscathed: false, lastFoundJournal: null,
     kills: 0, dmgDealt: 0, grace: carryOver ? 3.5 : 4.5, bossPhase: 1, hitStopT: 0, chestTimer: 17, pickupTimer: 11, poisonTimer: 6.5, minionTimer: 8,
     segDropCounter: 0, farTimer: 0, won: false, combo: makeDefaultCombo(), synergies: carryOver ? (G.synergies || {}) : {}, asc: prevAsc,
     fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(),
   });
   if ($('fpbadge')) $('fpbadge').classList.remove('on'); if ($('fxbadge')) $('fxbadge').classList.remove('on');
+  if ($('journal-toast')) $('journal-toast').classList.remove('on');
+  if (prevAsc.forbChronos) { G.fx.floodDone = true; if (M.bridges) for (const b of M.bridges) { b.open = false; b.state = 'up'; b.shift = 0; } }
   _lastThermT = _lastAnnihT = _lastChainT = _lastExplT = -1;
   const D = {
     segs: [], segCount, paletteIdx: lcfg.paletteIdx, theme: lcfg.theme, leader: 0, trail: [], sHead: 0, spacing: SEG_SPACING, x: 0, y: 0, z: 0, dir: { x: 1, y: 0 },
@@ -582,6 +588,14 @@ function newGame(isPreview, carryOver) {
   }
   G.dragon = D; updateSegPositions(D, 0.016, true); G.chestSpots = chestSpots(M);
   placeInitialChests(rng); placeInitialPickups(rng); G.cam.x = P.x + SKX * P.y; G.cam.y = SKY * P.y - 10;
+  // Discovery #1: Rim-Glide Floating Parchment tucked past an outer corner over the lava abyss!
+  const rimSide = rng() < 0.5 ? -1 : 1, rimX = rimSide < 0 ? MARGIN - 46 : M.W - MARGIN + 46, rimY = M.ny(rng() < 0.5 ? 0 : M.rows - 1);
+  G.journalDrops.push({ kind: 'rim_parchment', x: rimX, y: rimY, z: 22, emoji: '📜', label: 'RIM PARCHMENT', col: '#ffe48c', phase: rng() * TAU });
+  // Discovery #9: Daily Seed Time Capsule shimmering on a shifting bridge only during warn phase!
+  if (G.seedMode === 'daily' && M.bridges && M.bridges.length) {
+    const db = M.bridges[(rng() * M.bridges.length) | 0];
+    G.journalDrops.push({ kind: 'daily_capsule', x: db.cx, y: db.cy, z: 16, bridgeIdx: db.i, warnOnly: true, emoji: '⏳', label: 'DAILY CAPSULE', col: '#9ef5ff', phase: rng() * TAU });
+  }
   renderUpgradeChips(); renderKeyRing();
   if ($('tick-flight')) $('tick-flight').style.left = Math.round(lcfg.flightUnlock * 100) + '%';
   const ascTier = G.level >= 15 && G.level % 15 === 0 && G.level <= 90 ? G.level / 15 : 0;
@@ -658,6 +672,10 @@ function crackVault(ch, smashed) {
   addRing(ch.x, ch.y, 10, smashed ? 118 : 110, 0.52, ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132');
   shake(smashed ? 9 : 7); sfx('unlock');
   spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
+  if (smashed) {
+    G.keylessVaults = (G.keylessVaults || 0) + 1;
+    if (G.keylessVaults === 3) awardFieldJournal('VAULT SECRET DRAWER (3 KEYLESS VAULTS)', ch.x, ch.y);
+  }
   return true;
 }
 function unlockMetalChest(ch) { return crackVault(ch, false); }
@@ -686,7 +704,7 @@ function spawnMinion(type) {
   for (let t = 0; t < 20 && spots.length; t++) { const s = spots[(Math.random() * spots.length) | 0]; if (hyp(s.x - P.x, s.y - P.y) > 210) { sx = s.x; sy = s.y; break; } }
   if (sx === null) { const nid = (Math.random() * M.N) | 0; sx = nodeX(M, nid); sy = nodeY(M, nid); if (hyp(sx - P.x, sy - P.y) < 150) return null; }
   const kind = type || (Math.random() < 0.58 ? 'hatchling' : 'fire_imp'), maxHp = kind === 'hatchling' ? Math.round(38 + G.level * 14) : Math.round(24 + G.level * 10);
-  const m = { type: kind, x: sx, y: sy, vx: 0, vy: 0, z: kind === 'fire_imp' ? 16 : 0, hp: maxHp, max: maxHp, r: kind === 'hatchling' ? 14 : 11, alive: true, flash: 0, burnT: 0, burnDps: 0, orbCd: 0, fireCd: kind === 'fire_imp' ? 2.2 : 0, phase: Math.random() * TAU };
+  const m = { type: kind, x: sx, y: sy, vx: 0, vy: 0, z: kind === 'fire_imp' ? 16 : 0, hp: maxHp, max: maxHp, r: kind === 'hatchling' ? 14 : 11, alive: true, flash: 0, burnT: 0, burnDps: 0, orbCd: 0, fireCd: kind === 'fire_imp' ? 2.2 : 0, phase: Math.random() * TAU, sparedT: 0 };
   G.minions.push(m); burst(sx, sy, 12, 10, kind === 'hatchling' ? ['#c43618', '#ff8c38'] : ['#ff5a18', '#ffe066'], 120, 0.45, 2.5, 160, true); return m;
 }
 function damageMinion(m, amt, o) {
@@ -708,6 +726,16 @@ function updateMinions(dt) {
   for (let i = G.minions.length - 1; i >= 0; i--) {
     const m = G.minions[i]; if (!m.alive) { G.minions.splice(i, 1); continue; }
     m.flash = Math.max(0, m.flash - dt); m.orbCd = Math.max(0, m.orbCd - dt);
+    if (m.type === 'hatchling' && m.hp >= m.max - 0.01) {
+      m.sparedT = (m.sparedT || 0) + dt;
+      if (m.sparedT >= 25) {
+        m.alive = false; G.minions.splice(i, 1);
+        G.journalDrops.push({ kind: 'spared_minion', x: m.x, y: m.y, z: 14, emoji: '📜', label: 'HATCHLING GIFT', col: '#ffd27a', phase: Math.random() * TAU });
+        addText(m.x, m.y - 26, '🦎 SPARED HATCHLING DROPPED A PAGE!', '#ffe48c', 16);
+        addRing(m.x, m.y, 6, 56, 0.35, '255,220,115');
+        continue;
+      }
+    }
     if (m.burnT > 0) { m.burnT -= dt; damageMinion(m, (m.burnDps || 4) * dt, { quiet: true, noSteal: true }); if (!m.alive) { G.minions.splice(i, 1); continue; } }
     const dx = tgt.x - m.x, dy = tgt.y - m.y, dist = hyp(dx, dy) || 1, spd = (m.type === 'hatchling' ? 76 : 96) * (1 + (G.level - 1) * 0.05) * cfg.speedMult;
     if (dist > (m.type === 'hatchling' ? 10 : 135)) {
@@ -766,7 +794,8 @@ function updateJump(dt) {
   if (Math.random() < 0.7) addDashTrail(P.x, P.y, P.z, '#9cf4ff');
   if (P.z > 0) return;
   P.z = 0; P.vz = 0; P.airJumps = 0;
-  const fx = G.fx, exempt = fx && (fx.riderT > 0 || fx.swap.active || fx.drone.active);
+  const fx = G.fx, exempt = (fx && (fx.riderT > 0 || fx.swap.active || fx.drone.active)) || (G.asc && G.asc.forbWings);
+  if (G.asc && G.asc.forbWings) { P.z = 16; return; }
   if (!exempt && !circleWalkable(M, P.x, P.y, PR, false)) {
     let grabbed = false;
     for (const r of [10, 18, 24]) {
@@ -904,20 +933,102 @@ function exitExclusiveModes(keep) {
   }
 }
 
-function applyForbiddenRelic() {
+function applyForbiddenRelic(forcedId) {
   const P = G.player, st = G.stats;
   if (!G.forbidden) G.forbidden = [];
-  const relic = { id: 'unbound_sky_crown', name: '👑 Crown of the Unbound Sky', desc: '×5 All Damage · +100 Max HP · +2 Dragon Tamer · Passive Skyfire Nova' };
+  const pool = getForbiddenRelics();
+  let relic = forcedId ? pool.find((r) => r.id === forcedId) : null;
+  if (!relic && pool.length) {
+    const unowned = pool.filter((r) => !(G.picks && G.picks[r.id]));
+    const src = unowned.length ? unowned : pool;
+    relic = src[(Math.random() * src.length) | 0];
+  }
+  if (!relic) relic = { id: 'unbound_sky_crown', name: 'Crown of the Unbound Sky', emoji: '👑', tier: 'forbidden', desc: '×5 All Damage · +100 Max HP', apply: (s, a) => { a.mult = (a.mult || 1) * 2.5; } };
   G.forbidden.push(relic);
+  const oldS = st.shieldMax;
   st.maxHp += 100; P.hp = st.maxHp;
-  G.dragonTamer = (G.dragonTamer || 0) + 2;
-  G.asc.mult = (G.asc.mult || 1) * 5;
-  G.asc.skyfireNova = (G.asc.skyfireNova || 0) + 1;
+  G.asc.mult = (G.asc.mult || 1) * 2;
+  try { relic.apply(st, G.asc, G); } catch (e) { console.warn('forbidden relic failed', relic.id, e); }
+  sanitizeStats(st);
+  if (st.shieldMax > oldS) P.shield += st.shieldMax - oldS;
+  P.hp = st.maxHp;
   G.picks[relic.id] = (G.picks[relic.id] || 0) + 1;
   renderUpgradeChips(); updateHUD(true);
   sfx('ascend'); shake(10);
-  banner(`🌌 FORBIDDEN RELIC CLAIMED: ${relic.name} (×5 ALL DMG · +2 TAMER!)`, 3.6);
+  banner(`🌌 FORBIDDEN RELIC: ${relic.emoji} ${relic.name} — ${relic.desc}`, 4.0);
   return relic;
+}
+
+function awardFieldJournal(source, x, y, forcedPageId) {
+  const J = window.DRAGON_JOURNAL; if (!J) return null;
+  const page = forcedPageId ? J.getPage(forcedPageId) : J.rollRandomPage();
+  if (!page) return null;
+  J.savePageId(page.id);
+  G.lastFoundJournal = page;
+  G.journalToastT = 8.5;
+  const toast = $('journal-toast');
+  if (toast) {
+    toast.textContent = `📜 FOUND ${page.code} (${source}) — PRESS [B] OR CLICK TO READ!`;
+    toast.classList.add('on');
+  }
+  const px = x !== undefined ? x : (G.player ? G.player.x : 0);
+  const py = y !== undefined ? y : (G.player ? G.player.y : 0);
+  addRing(px, py, 8, 92, 0.5, '255,225,115');
+  burst(px, py, 18, 22, ['#ffe88a', '#fff6d8', '#d89eff'], 180, 0.7, 3.2, -30, true);
+  addText(px, py - 34, `📜 ${page.code} DISCOVERED!`, '#ffe88a', 18);
+  sfx('unlock');
+  banner(`📜 0.01% JOURNAL PAGE ${page.code} FOUND (${source}) — Press [B] to read!`, 3.6);
+  return page;
+}
+
+function spawnWindJournalPage(windEvent) {
+  if (!G.M || !G.player) return null;
+  const P = G.player, M = G.M;
+  const ang = Math.random() * TAU, dist = 125;
+  let wx = clamp(P.x + Math.cos(ang) * dist, MARGIN + T, M.W - MARGIN - T);
+  let wy = clamp(P.y + Math.sin(ang) * dist, MARGIN + T, M.H - MARGIN - T);
+  if (!walkable(M, wx, wy, true)) { const nn = nearestNode(M, wx, wy); wx = nodeX(M, nn); wy = nodeY(M, nn); }
+  const by = (windEvent && windEvent.by) || 'Another Runner';
+  const lv = (windEvent && windEvent.level) || 15;
+  const drop = { kind: 'wind_page', x: wx, y: wy, z: 18, emoji: '🍃', label: `WIND FROM ${by.toUpperCase()}`, col: '#8cffd8', phase: Math.random() * TAU, life: 35, source: `WIND FROM ${by}'s LVL ${lv} VICTORY` };
+  if (!G.journalDrops) G.journalDrops = [];
+  G.journalDrops.push(drop);
+  banner(`🍃 A JOURNAL PAGE BLEW IN FROM ${by}'s LEVEL ${lv} VICTORY!`, 3.4);
+  addRing(wx, wy, 6, 78, 0.45, '140,255,216');
+  return drop;
+}
+
+function updateJournalDrops(dt) {
+  if (G.journalToastT > 0) {
+    G.journalToastT = Math.max(0, G.journalToastT - dt);
+    if (G.journalToastT <= 0 && $('journal-toast')) $('journal-toast').classList.remove('on');
+  }
+  const drops = G.journalDrops; if (!drops || !drops.length) return;
+  const P = G.player, D = G.dragon, M = G.M, fx = G.fx;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i];
+    if (d.life !== undefined && (d.life -= dt) <= 0) { drops.splice(i, 1); continue; }
+    if (d.eclipseOnly && (!fx || fx.eclipseT <= 0)) { drops.splice(i, 1); continue; }
+    if (d.mirrorOnly && (!fx || fx.mirrorT <= 0)) { drops.splice(i, 1); continue; }
+    let active = true;
+    if (d.warnOnly && M && M.bridges) {
+      const br = M.bridges[d.bridgeIdx];
+      active = !!(br && br.state === 'warn');
+    }
+    if (!active) continue;
+    // Gravity Crown or Mini-Wyrm gently pulls nearby drops
+    if (P && G.asc && G.asc.forbGravityCrown) {
+      const dx = P.x - d.x, dy = P.y - d.y, dist = hyp(dx, dy);
+      if (dist > 1 && dist < 520) { const pull = 280 * dt; d.x += (dx / dist) * pull; d.y += (dy / dist) * pull; }
+    }
+    const nearP = P && !P.dead && hyp(P.x - d.x, P.y - d.y) < 38;
+    const nearD = fx && (fx.riderT > 0 || fx.swap.active) && D && hyp(D.x - d.x, D.y - d.y) < 46;
+    const nearW = G.miniWyrm && hyp(G.miniWyrm.x - d.x, G.miniWyrm.y - d.y) < 38;
+    if (nearP || nearD || nearW) {
+      drops.splice(i, 1);
+      awardFieldJournal(d.source || d.label || d.kind.toUpperCase(), d.x, d.y);
+    }
+  }
 }
 
 function showJournalPage(page, fromCodex) {
@@ -951,7 +1062,7 @@ function openJournalCodex() {
   if (cnt) cnt.textContent = `${col.length} / ${J.TOTAL_PAGES.toLocaleString()} unique pages discovered (0.01% chance per page)`;
   if (list) {
     if (!col.length) {
-      list.innerHTML = '<div style="padding:16px;color:#d6b28f;font-size:13px;text-align:center;">No journal pages found yet!<br>Fly north on a Dragon during <b>🐉 Dragon-Rider</b> mode to visit the Secret Northern Island Wizard.</div>';
+      list.innerHTML = '<div style="padding:16px;color:#d6b28f;font-size:13px;text-align:center;">No journal pages found yet!<br>Fly north on a Dragon during <b>🐉 Dragon-Rider</b> mode to visit the Secret Northern Island Wizard — or discover 10 secret page triggers across the arena!</div>';
     } else {
       list.innerHTML = col.slice().reverse().map((id) => {
         const p = J.getPage(id);
@@ -992,7 +1103,7 @@ function leaveWizardIsland() {
   return true;
 }
 
-function pickWizardChest(idx, forcedKind) {
+function pickWizardChest(idx, forcedKind, forcedRelicId) {
   if (!G.wizard || !G.wizard.open) return null;
   const kind = forcedKind || G.wizard.chests[clamp(idx | 0, 0, 2)] || 'journal';
   G.wizard.open = false;
@@ -1013,7 +1124,7 @@ function pickWizardChest(idx, forcedKind) {
     return { kind: 'reset', level: G.level };
   }
   if (kind === 'forbidden') {
-    const relic = applyForbiddenRelic();
+    const relic = applyForbiddenRelic(forcedRelicId);
     G.state = 'playing';
     showScreen(null);
     setPlayingClass(true);
@@ -1053,10 +1164,28 @@ function triggerAnomaly(id) {
   }
   if (k === 'titan') { fx.titanT = 11 * dm; fx.stompCd = 0; sfx('titan'); shake(7); banner(`🦖 TITAN MODE! (${11 * dm}s — STOMP CHESTS · CRACK COLORED VAULTS!)`, 2.4); addRing(P.x, P.y, 10, 110, 0.45, '255,175,55'); return true; }
   if (k === 'grapple') { fx.grappleT = 14 * dm; P.dashCd = 0; sfx('grapple'); banner(`🪝 LAVA GRAPPLE-HOOK! (${14 * dm}s — DASH ZIPS 280px ACROSS CHASMS!)`, 2.3); addRing(P.x, P.y, 6, 76, 0.35, '125,245,255'); return true; }
-  if (k === 'eclipse') { fx.eclipseT = 14; fx.eclipseDone = true; sfx('eclipse'); banner('🔦 VOLCANIC ECLIPSE! (14s — WATCH FOR GLOWING EYES!)', 2.4); return true; }
+  if (k === 'eclipse') {
+    fx.eclipseT = 14; fx.eclipseDone = true; sfx('eclipse'); banner('🔦 VOLCANIC ECLIPSE! (14s — WATCH FOR GLOWING EYES & SHADOW PAGES!)', 2.4);
+    // Discovery #3: Eclipse Shadow Page spawned outside the flashlight ring!
+    if (G.chestSpots && G.chestSpots.length && !G.journalDrops.some((d) => d.kind === 'eclipse_page')) {
+      const far = G.chestSpots.find((s) => hyp(s.x - P.x, s.y - P.y) > 260) || G.chestSpots[0];
+      if (far) G.journalDrops.push({ kind: 'eclipse_page', x: far.x, y: far.y, z: 16, eclipseOnly: true, emoji: '🌑', label: 'ECLIPSE SHADOW PAGE', col: '#d89eff', phase: Math.random() * TAU });
+    }
+    return true;
+  }
   if (k === 'drone') { exitExclusiveModes('drone'); fx.drone = { active: true, t: 10 * dm, shots: 3, strikes: [], exitT: 0 }; sfx('fp'); banner('🛰️ ORBITAL DRONE ONLINE! CLICK OR PRESS SPACE FOR 3 LASER STRIKES!', 2.8); return true; }
-  if (k === 'mirror') { fx.mirrorT = 12 * dm; sfx('fp'); banner(`🪞 MIRROR DIMENSION! (${12 * dm}s — REVERSED CONTROLS · 2× DAMAGE!)`, 2.4); addRing(P.x, P.y, 8, 120, 0.45, '215,140,255'); return true; }
-  if (k === 'flood') { fx.floodWarn = 2.4; fx.floodDone = true; sfx('roar'); shake(6); banner('🌋 MAGMA FLOOD INCOMING — REACH A JUNCTION ISLAND!', 2.4); return true; }
+  if (k === 'mirror') {
+    fx.mirrorT = 12 * dm; sfx('fp'); banner(`🪞 MIRROR DIMENSION! (${12 * dm}s — REVERSED CONTROLS · 2× DAMAGE!)`, 2.4); addRing(P.x, P.y, 8, 120, 0.45, '215,140,255');
+    // Discovery #5: Upside-Down Mirror Mailbox at center junction!
+    if (!G.journalDrops.some((d) => d.kind === 'mirror_mailbox')) {
+      G.journalDrops.push({ kind: 'mirror_mailbox', x: M.nx(Math.floor(M.cols / 2)), y: M.ny(Math.floor(M.rows / 2)), z: 18, mirrorOnly: true, emoji: '📮', label: 'MIRROR MAILBOX', col: '#e6a8ff', phase: Math.random() * TAU });
+    }
+    return true;
+  }
+  if (k === 'flood') {
+    if (G.asc && G.asc.forbChronos) { fx.floodDone = true; banner('⏳ CHRONOS ERASER HALTED THE MAGMA FLOOD!', 2.4); return false; }
+    fx.floodWarn = 2.4; fx.floodDone = true; G.floodUnscathed = true; sfx('roar'); shake(6); banner('🌋 MAGMA FLOOD INCOMING — REACH A JUNCTION ISLAND!', 2.4); return true;
+  }
   if (k === 'rider') {
     exitExclusiveModes('rider');
     G.dragonTamer = (G.dragonTamer || 0) + 1;
@@ -1130,6 +1259,12 @@ function updateAnomalies(dt) {
   if (fx.riderBreath) { fx.riderBreath.life -= dt; if (fx.riderBreath.life <= 0) fx.riderBreath = null; }
   if (P.dragonBloodT > 0) { P.dragonBloodT = Math.max(0, P.dragonBloodT - dt); if (P.dragonBloodT <= 0) P.dragonBlood = 0; }
   if (fx.grappleLine) { fx.grappleLine.life -= dt; if (fx.grappleLine.life <= 0) fx.grappleLine = null; }
+  // Permanent Wings direct landing on Secret Northern Island!
+  if (G.asc && G.asc.forbWings && M.secretIsland && !M.secretIsland.visited && hyp(P.x - M.secretIsland.x, P.y - M.secretIsland.y) < M.secretIsland.r + 22) {
+    openWizardModal();
+    return;
+  }
+  updateJournalDrops(dt);
   if (G.grace <= 0 && D.aliveCount > 6 && !fx.drone.active && !fx.swap.active) {
     const hpFrac = dragonHpFrac(D);
     if (lcfg.level >= 3 && !fx.eclipseDone && hpFrac <= 0.58) triggerAnomaly('eclipse');
@@ -1138,11 +1273,18 @@ function updateAnomalies(dt) {
   if (fx.floodWarn > 0) {
     if ((fx.floodWarn -= dt) <= 0) { fx.floodT = 11; sfx('slam'); shake(9); banner('🌋 MAGMA FLOOD! DASH OR JUMP BETWEEN JUNCTION ISLANDS! (11s)', 2.4); }
   } else if (fx.floodT > 0) {
+    const ending = fx.floodT <= dt;
     fx.floodT = Math.max(0, fx.floodT - dt);
     if (!P.dead && P.dashT <= 0 && (P.z || 0) <= 6 && fx.riderT <= 0 && !fx.swap.active && !fx.drone.active && !walkable(M, P.x, P.y, false) && walkable(M, P.x, P.y, true)) {
       const nn = nearestNode(M, P.x, P.y), sx = P.x, sy = P.y; P.x = nodeX(M, nn); P.y = nodeY(M, nn);
       if (P.dashInvul > 0) addText(P.x, P.y - 36, '💨 ISLAND HOP!', '#7cf4ff', 15);
-      else { hurtPlayer(Math.round(18 * lcfg.dmgMult)); burst(sx, sy, 6, 18, ['#ff6014', '#ffe066'], 170, 0.5, 3, 200, true); addText(P.x, P.y - 36, '🌋 LAVA SURGE!', '#ff8833', 16); }
+      else { G.floodUnscathed = false; hurtPlayer(Math.round(18 * lcfg.dmgMult)); burst(sx, sy, 6, 18, ['#ff6014', '#ffe066'], 170, 0.5, 3, 200, true); addText(P.x, P.y - 36, '🌋 LAVA SURGE!', '#ff8833', 16); }
+    }
+    // Discovery #6: Surviving a full Magma Flood unscathed washes up a Bottle in the Magma!
+    if (ending && G.floodUnscathed && !P.dead) {
+      G.floodUnscathed = false;
+      G.journalDrops.push({ kind: 'flood_bottle', x: P.x + 28, y: P.y, z: 14, emoji: '🍾', label: 'BOTTLE IN THE MAGMA', col: '#ffbe66', phase: Math.random() * TAU });
+      banner('🍾 FLOOD SURVIVED UNSCATHED! A BOTTLE IN THE MAGMA WASHED ASHORE!', 3.2);
     }
   }
   if (fx.clone) {
@@ -1251,19 +1393,23 @@ function spawnPoisonPickup() {
     const s = spots[(Math.random() * spots.length) | 0];
     if (spotFree(s.x, s.y, 180, 55) && !G.pickups.some((pk) => hyp(pk.x - s.x, pk.y - s.y) < 60)) {
       const id = (G.level >= 10 && Math.random() < 0.32) ? 'cursed_chalice' : 'poison_orb';
-      spawnPickup(s.x, s.y, id, true); return true;
+      const pk = spawnPickup(s.x, s.y, id, true);
+      if (pk && id === 'poison_orb' && Math.random() < 0.25) pk.golden = true;
+      return true;
     }
   }
   return false;
 }
 function hitPoisonOrb(pk) {
   pk.hp--; pk.flash = 0.14;
-  if (pk.hp > 0) { sfx('hit'); burst(pk.x, pk.y, 14, 6, ['#8cff44', '#d8ffa8'], 110, 0.25, 2.4, 180, true); return; }
+  if (pk.hp > 0) { sfx('hit'); burst(pk.x, pk.y, 14, 6, pk.golden ? ['#ffe46b', '#fff6b8'] : ['#8cff44', '#d8ffa8'], 110, 0.25, 2.4, 180, true); return; }
   const idx = G.pickups.indexOf(pk); if (idx >= 0) G.pickups.splice(idx, 1);
-  addCombo('purify', 50); sfx('purify');
-  addText(pk.x, pk.y - 26, '✨ PURIFIED! +50', '#b8ff7a', 16);
-  addRing(pk.x, pk.y, 6, 56, 0.34, '140,255,120');
-  burst(pk.x, pk.y, 14, 18, ['#8cff44', '#fff', '#d2ff9a'], 155, 0.45, 2.8, 120, true);
+  addCombo('purify', pk.golden ? 120 : 50); sfx('purify');
+  addText(pk.x, pk.y - 26, pk.golden ? '✨ GOLDEN VENOM PURIFIED! +120' : '✨ PURIFIED! +50', pk.golden ? '#ffe866' : '#b8ff7a', 16);
+  addRing(pk.x, pk.y, 6, 56, 0.34, pk.golden ? '255,225,90' : '140,255,120');
+  burst(pk.x, pk.y, 14, 18, pk.golden ? ['#ffe46b', '#fff', '#ffae38'] : ['#8cff44', '#fff', '#d2ff9a'], 155, 0.45, 2.8, 120, true);
+  // Discovery #2: Purifying a Golden Poison Orb yields a 0.01% Journal Page!
+  if (pk.golden) awardFieldJournal('GOLDEN VENOM PURIFIED', pk.x, pk.y);
 }
 function placeInitialPickups(rng) {
   const spots = G.chestSpots.slice(), P = G.player;
@@ -1317,12 +1463,15 @@ function giveItem(id) {
   addText(P.x, P.y - 36, `${it.emoji} ${it.name.toUpperCase()}`, it.col, 15); sfx('pickup'); updateHUD(true); return true;
 }
 function updatePickups(dt) {
-  const P = G.player; if (!P || P.dead) return;
+  const P = G.player, gravCrown = !!(G.asc && G.asc.forbGravityCrown); if (!P || P.dead) return;
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const pk = G.pickups[i], it = ITEMS[pk.id], isHaz = it && it.slot === 'hazard';
     if (pk.flash > 0) pk.flash = Math.max(0, pk.flash - dt);
     const dx = P.x - pk.x, dy = P.y - pk.y, d = hyp(dx, dy);
-    if (!isHaz && d < 56 && d > 1) { const pull = (1 - d / 56) * 210 * dt; pk.x += (dx / d) * pull; pk.y += (dy / d) * pull; }
+    if (!isHaz && d > 1) {
+      if (gravCrown && d < 900) { const pull = 360 * dt; pk.x += (dx / d) * pull; pk.y += (dy / d) * pull; }
+      else if (d < 56) { const pull = (1 - d / 56) * 210 * dt; pk.x += (dx / d) * pull; pk.y += (dy / d) * pull; }
+    }
     if (isHaz && ((P.z || 0) > 12 || P.dashT > 0)) continue; // Jump or dash cleanly over Poison/Curse orbs!
     if (d < (isHaz ? 22 : 26) && giveItem(pk.id)) { addRing(pk.x, pk.y, 4, 36, 0.28, isHaz ? '125,255,60' : '120,255,170'); G.pickups.splice(i, 1); }
   }
@@ -1342,7 +1491,21 @@ function usePotion() {
 }
 function useActiveItem() {
   const P = G.player, D = G.dragon, lcfg = curLvl(); if (!P || P.dead || G.state !== 'playing') return false;
-  if (!P.itemId || P.itemCount <= 0) { addText(P.x, P.y - 34, 'NO ITEM', '#ffb090', 13); return false; }
+  if (!P.itemId || P.itemCount <= 0) {
+    if (G.asc && G.asc.forbBossMorph) {
+      if ((G.asc.bossMorphCd || 0) <= 0) {
+        G.asc.bossMorphCd = 25;
+        triggerAnomaly('rider');
+        if (G.fx) G.fx.riderT = Math.max(G.fx.riderT, 8);
+        banner('👑 BOSS-SWAP CROWN: GOLDEN DRAGON MORPH (8s · ON-DEMAND FLIGHT)!', 3.0);
+        updateHUD(true);
+        return true;
+      }
+      addText(P.x, P.y - 34, `👑 MORPH ${Math.ceil(G.asc.bossMorphCd)}s`, '#ffe48c', 13);
+      return false;
+    }
+    addText(P.x, P.y - 34, 'NO ITEM', '#ffb090', 13); return false;
+  }
   const id = P.itemId; if (--P.itemCount <= 0) P.itemId = null;
   if (id === 'bomb') {
     const rad = 185, dmg = (115 + lcfg.level * 35) * G.stats.dragonDamageMult;
@@ -1767,6 +1930,28 @@ function updateFireballsAndHazards(dt) {
       }
       f.x += f.vx * dt; f.y += f.vy * dt;
     }
+    // Pocket Rift Gun: enemy fireballs entering Portal A exit Portal B at 15x homing boss damage!
+    if (!f.friendly && G.portals && (f.x - G.portals.ax) ** 2 + (f.y - G.portals.ay) ** 2 < 36 * 36) {
+      f.x = G.portals.bx; f.y = G.portals.by; f.friendly = true; f.homing = true; f.life = 2.6;
+      const h = D && D.segs[D.leader];
+      const ang = h && h.alive ? Math.atan2(h.y - f.y, h.x - f.x) : Math.atan2(-f.vy, -f.vx);
+      const sp = Math.max(460, hyp(f.vx, f.vy) * 1.4);
+      f.vx = Math.cos(ang) * sp; f.vy = Math.sin(ang) * sp;
+      f.bossDmg = G.stats.damage * ascPowerMult() * 15 * G.stats.dragonDamageMult;
+      addRing(G.portals.bx, G.portals.by, 8, 56, 0.3, '190,115,255');
+      addText(G.portals.bx, G.portals.by - 20, '🕳️ RIFT 15×!', '#d89eff', 17);
+      sfx('fp');
+    }
+    // Gravity Crown: radially orbits/deflects incoming enemy fireballs away from player!
+    if (!f.friendly && asc && asc.forbGravityCrown && P && !P.dead) {
+      const dx = f.x - P.x, dy = f.y - P.y, d2 = dx * dx + dy * dy;
+      if (d2 < 115 * 115 && d2 > 1) {
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, sp = Math.max(320, hyp(f.vx, f.vy));
+        f.vx = nx * sp; f.vy = ny * sp;
+        f.x = P.x + nx * 118; f.y = P.y + ny * 118;
+        addRing(f.x, f.y, 4, 28, 0.2, '180,140,255', true);
+      }
+    }
     f.trail.push(f.x, f.y); if (f.trail.length > 16) f.trail.splice(0, 2);
     if (Math.random() < dt * 16) burst(f.x, f.y, 16, 1, f.friendly ? ['#7cf4ff', '#ffe066'] : ['#ffaa20', '#ff4010'], 35, 0.24, 2.4, -20, true);
     if (f.friendly) {
@@ -1869,6 +2054,32 @@ function damageSeg(sg, amt, o) {
       for (let i = 0; i < D.segs.length; i++) { const s2 = D.segs[i]; if (s2.alive && s2 !== sg) damageSeg(s2, s2.hp * 0.08, { col: '#ffe878', direct: true, quiet: true, noSteal: true }); }
       addText(sg.x, sg.y - 32, '🌌 ANNIHILATION -8%!', '#ffe878', 19);
     }
+    // Reality Sever: every 20 hits severs back 40% of alive scales & rains 3 free chests!
+    if (asc.forbRealitySever && D) {
+      const prevS = asc.severCount || 0; asc.severCount = prevS + wi;
+      if (Math.floor(asc.severCount / 20) > Math.floor(prevS / 20) && D.aliveCount > 8) {
+        let toCut = Math.max(2, Math.floor(D.aliveCount * 0.4)), cutX = sg.x, cutY = sg.y;
+        for (let i = D.segs.length - 1; i > D.leader && toCut > 0; i--) {
+          const s2 = D.segs[i];
+          if (s2 && s2.alive && s2 !== sg) {
+            s2.alive = false; s2.hp = 0; D.aliveCount--; G.kills++; toCut--;
+            cutX = s2.x; cutY = s2.y;
+          }
+        }
+        addRing(cutX, cutY, 12, 160, 0.48, '230,130,255');
+        burst(cutX, cutY, 16, 24, ['#e68aff', '#ffe866', '#fff'], 220, 0.65, 3.4, 240, true);
+        addText(cutX, cutY - 34, '⚡ REALITY SEVERED! +3 CHESTS!', '#f3b8ff', 20);
+        sfx('laser'); shake(9);
+        const kc = KEY_COLOR_IDS[(Math.random() * KEY_COLOR_IDS.length) | 0];
+        const offsets = [[-36, 0, null], [36, 0, null], [0, 34, kc]];
+        for (const [ox, oy, col] of offsets) {
+          const nx = clamp(cutX + ox, MARGIN + T, G.M.W - MARGIN - T), ny = clamp(cutY + oy, MARGIN + T, G.M.H - MARGIN - T);
+          const nn = nearestNode(G.M, nx, ny);
+          const cx = walkable(G.M, nx, ny, true) ? nx : nodeX(G.M, nn), cy = walkable(G.M, nx, ny, true) ? ny : nodeY(G.M, nn);
+          G.chests.push(makeChest(cx, cy, col));
+        }
+      }
+    }
   }
   const dealt = Math.min(sg.hp, amt); sg.hp -= amt; if (!o.quiet) sg.flash = 0.11; G.dmgDealt += dealt;
   if (G.stats.lifestealPct > 0 && !o.noSteal) healPlayer(dealt * G.stats.lifestealPct);
@@ -1878,6 +2089,10 @@ function damageSeg(sg, amt, o) {
 function killSeg(sg) {
   if (!sg.alive) return; sg.alive = false; sg.hp = 0;
   const D = G.dragon, isH = sg.i === D.leader; D.aliveCount--; G.kills++; G.segDropCounter++;
+  // Discovery #4: Shattering the exact Heart Segment in First-Person awards a 0.01% Journal Page!
+  if (G.fp && G.fp.active && sg.i === Math.floor((D.segCount || SEGMENTS) / 2)) {
+    awardFieldJournal('FIRST-PERSON HEART SHATTER', sg.x, sg.y);
+  }
   addCombo('kill', isH ? 120 : 45); if (isH) triggerHitStop(0.045);
   burst(sg.x, sg.y, (sg.z || 0) + 14, isH ? 40 : 18, sg.col ? ['#ffc21a', '#ffe066', '#d98a00', '#e0301e'] : ['#e0301e', '#ff6a3a', '#a01a10', '#ffc21a'], 210, 0.85, 3.6, 360, true);
   shake(isH ? 8.5 : 2.5); sfx('kill'); addRing(sg.x, sg.y, 4, isH ? 60 : 36, 0.28, '255,170,60');
@@ -1930,7 +2145,13 @@ function hurtPlayer(amt, src) {
   G.flash = 1; shake(7.5); triggerHitStop(0.05); sfx('hurt');
   burst(P.x, P.y, 14, 12, ['#54a8ff', '#fff', '#ff5a4a'], 160, 0.5, 2.8, 340, true);
   if (P.hp <= 0) {
-    if (st.reviveCharges > 0) {
+    if (asc && asc.chronosRewind > 0) {
+      asc.chronosRewind = 0; P.hp = st.maxHp; P.invul = 3.0;
+      if (D.flight.mode === 'ground') retractDragon(D, 320); else landDragonAt(D, nearestNode(G.M, D.x, D.y), true);
+      D.stunT = 2.0; D.kb = 0; G.fireballs.length = 0;
+      addText(P.x, P.y - 44, '⏳ CHRONOS REWIND!', '#9ef5ff', 22); sfx('chrono'); banner('⏳ CHRONOS ERASER REWOUND YOUR DEATH!', 3.0);
+      addRing(P.x, P.y, 8, 190, 0.6, '135,245,255'); burst(P.x, P.y, 16, 36, ['#9ef5ff', '#fff', '#d89eff'], 250, 0.8, 3.4, 220, true);
+    } else if (st.reviveCharges > 0) {
       st.reviveCharges--; P.hp = st.maxHp * 0.5; P.invul = (asc && asc.anchor) ? 4.0 : 2.6;
       if (D.flight.mode === 'ground') retractDragon(D, 300); else landDragonAt(D, nearestNode(G.M, D.x, D.y), true);
       D.stunT = 1.6; D.kb = 0; G.fireballs.length = 0;
@@ -1991,6 +2212,20 @@ function fireVolley(a) {
   for (let k = 0; k < rCnt; k++) spawnBullet(a + PI + (k - (rCnt - 1) / 2) * step, undefined, undefined, rScale);
   if (asc) {
     asc.shotCount = (asc.shotCount || 0) + 1;
+    // Pocket Rift Gun: every 5th shot opens paired A<->B portals on walkable stone!
+    if (asc.forbPocketRift && asc.shotCount % 5 === 0 && G.M) {
+      const M = G.M, h = D && D.segs[D.leader];
+      let ax = clamp(P.x + Math.cos(a) * 58, MARGIN + T, M.W - MARGIN - T);
+      let ay = clamp(P.y + Math.sin(a) * 58, MARGIN + T, M.H - MARGIN - T);
+      if (!walkable(M, ax, ay, true)) { const nA = nearestNode(M, ax, ay); ax = nodeX(M, nA); ay = nodeY(M, nA); }
+      const rawBx = h && h.alive ? (h.x - Math.cos(a) * 60) : (P.x + Math.cos(a) * 230);
+      const rawBy = h && h.alive ? (h.y - Math.sin(a) * 60) : (P.y + Math.sin(a) * 230);
+      let bx = clamp(rawBx, MARGIN + T, M.W - MARGIN - T), by = clamp(rawBy, MARGIN + T, M.H - MARGIN - T);
+      if (!walkable(M, bx, by, true)) { const nB = nearestNode(M, bx, by); bx = nodeX(M, nB); by = nodeY(M, nB); }
+      G.portals = { ax, ay, bx, by, life: 9, cd: 0 };
+      addRing(ax, ay, 4, 34, 0.25, '100,235,255', true);
+      addRing(bx, by, 4, 34, 0.25, '215,130,255', true);
+    }
     if (asc.echo && (!merge || (asc.shotCount & 1) === 0)) spawnBullet(a, P.x - Math.cos(a) * 32, P.y - Math.sin(a) * 32, merge ? 1.5 : 0.75);
     if (asc.mirrorLegion && D && D.segs[D.leader] && D.segs[D.leader].alive) {
       const h = D.segs[D.leader];
@@ -2190,7 +2425,8 @@ function obstacleBlocked(x, y, ox, oy, ignoreDragon) {
 function movePlayer(dt) {
   const P = G.player, st = G.stats, M = G.M, fx = G.fx;
   if (fx && (fx.riderT > 0 || fx.drone.active)) { P.moving = false; return; }
-  const dashing = P.dashT > 0, airborne = (P.z || 0) > 2, highJump = (P.z || 0) > 14;
+  const wings = !!(G.asc && G.asc.forbWings);
+  const dashing = P.dashT > 0, airborne = (P.z || 0) > 2 || wings, highJump = (P.z || 0) > 14 || wings;
   let ix, iy;
   if (fx && fx.swap.active) { const dx = P.x - G.dragon.x, dy = P.y - G.dragon.y, l = hyp(dx, dy) || 1; ix = dx / l * 0.7; iy = dy / l * 0.7; }
   else if (dashing) { ix = P.dashDirX; iy = P.dashDirY; }
@@ -2213,22 +2449,42 @@ function movePlayer(dt) {
     P.stepDustT = 0.16; if (fx && fx.titanT > 0) shake(1.6);
     addPart({ x: P.x + rnd(-4, 4), y: P.y + rnd(-2, 2), z: 2, vx: -ix * 18 + rnd(-8, 8), vy: -iy * 12 + rnd(-6, 6), vz: rnd(12, 26), life: 0.32, max: 0.32, col: '#b8947a', size: fx && fx.titanT > 0 ? 4.5 : 2.6, grav: 40, glow: false });
   }
-  if (airborne) { P.x = clamp(P.x + dx, MARGIN + PR, M.W - MARGIN - PR); P.y = clamp(P.y + dy, MARGIN + PR, M.H - MARGIN - PR); return; }
-  const ox = P.x, oy = P.y, gapPass = dashing, ignoreObs = dashing || highJump || (fx && fx.titanT > 0);
-  const tryAxis = (ax, amt) => { if (!amt) return true; const nx = ax === 0 ? P.x + amt : P.x, ny = ax === 1 ? P.y + amt : P.y; if (circleWalkable(M, nx, ny, PR, gapPass) && !obstacleBlocked(nx, ny, P.x, P.y, ignoreObs)) { P.x = nx; P.y = ny; return true; } return false; };
-  const okx = tryAxis(0, dx), oky = tryAxis(1, dy);
-  if (!okx && dx) { const off = M.ny(0) + Math.round((P.y - M.ny(0)) / S) * S - P.y; if (Math.abs(off) > 0.01 && Math.abs(off) <= HW) { tryAxis(1, Math.sign(off) * Math.min(Math.abs(off), Math.abs(dx))); tryAxis(0, dx); } }
-  if (!oky && dy) { const off = M.nx(0) + Math.round((P.x - M.nx(0)) / S) * S - P.x; if (Math.abs(off) > 0.01 && Math.abs(off) <= HW) { tryAxis(0, Math.sign(off) * Math.min(Math.abs(off), Math.abs(dy))); tryAxis(1, dy); } }
-  const push = (o) => {
-    const d = hyp(P.x - o.x, P.y - o.y), lim = o.r + PR; if (d >= lim || d <= 0.001) return;
-    const nx = (P.x - o.x) / d, ny = (P.y - o.y) / d, ov = lim - d;
-    for (const [mx, my] of [[nx * ov, ny * ov], [nx * ov, 0], [0, ny * ov]]) if (circleWalkable(M, P.x + mx, P.y + my, PR, gapPass)) { P.x += mx; P.y += my; return; }
-  };
-  if (!highJump) for (const c of G.chests) if (!(fx && fx.titanT > 0 && !c.locked)) push(c);
-  if (!ignoreObs) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
-  if (!circleWalkable(M, P.x, P.y, PR, gapPass)) {
-    if (circleWalkable(M, ox, oy, PR, gapPass)) { P.x = ox; P.y = oy; }
-    else if (!walkable(M, P.x, P.y, true)) { const nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn); }
+  if (wings) {
+    const minY = M.secretIsland ? M.secretIsland.y - 60 : MARGIN - 280;
+    P.x = clamp(P.x + dx, MARGIN - 80, M.W - MARGIN + 80);
+    P.y = clamp(P.y + dy, minY, M.H - MARGIN + 60);
+    if ((P.vz || 0) <= 0) P.z = 18 + Math.sin(G.time * 6) * 3;
+  } else if (airborne) {
+    P.x = clamp(P.x + dx, MARGIN - 64, M.W - MARGIN + 64);
+    P.y = clamp(P.y + dy, MARGIN - 24, M.H - MARGIN + 24);
+  } else {
+    const ox = P.x, oy = P.y, gapPass = dashing, ignoreObs = dashing || highJump || (fx && fx.titanT > 0);
+    const tryAxis = (ax, amt) => { if (!amt) return true; const nx = ax === 0 ? P.x + amt : P.x, ny = ax === 1 ? P.y + amt : P.y; if (circleWalkable(M, nx, ny, PR, gapPass) && !obstacleBlocked(nx, ny, P.x, P.y, ignoreObs)) { P.x = nx; P.y = ny; return true; } return false; };
+    const okx = tryAxis(0, dx), oky = tryAxis(1, dy);
+    if (!okx && dx) { const off = M.ny(0) + Math.round((P.y - M.ny(0)) / S) * S - P.y; if (Math.abs(off) > 0.01 && Math.abs(off) <= HW) { tryAxis(1, Math.sign(off) * Math.min(Math.abs(off), Math.abs(dx))); tryAxis(0, dx); } }
+    if (!oky && dy) { const off = M.nx(0) + Math.round((P.x - M.nx(0)) / S) * S - P.x; if (Math.abs(off) > 0.01 && Math.abs(off) <= HW) { tryAxis(0, Math.sign(off) * Math.min(Math.abs(off), Math.abs(dy))); tryAxis(1, dy); } }
+    const push = (o) => {
+      const d = hyp(P.x - o.x, P.y - o.y), lim = o.r + PR; if (d >= lim || d <= 0.001) return;
+      const nx = (P.x - o.x) / d, ny = (P.y - o.y) / d, ov = lim - d;
+      for (const [mx, my] of [[nx * ov, ny * ov], [nx * ov, 0], [0, ny * ov]]) if (circleWalkable(M, P.x + mx, P.y + my, PR, gapPass)) { P.x += mx; P.y += my; return; }
+    };
+    if (!highJump) for (const c of G.chests) if (!(fx && fx.titanT > 0 && !c.locked)) push(c);
+    if (!ignoreObs) for (const s of G.dragon.segs) if (s.alive && (s.z || 0) < 26) push(s);
+    if (!circleWalkable(M, P.x, P.y, PR, gapPass)) {
+      if (circleWalkable(M, ox, oy, PR, gapPass)) { P.x = ox; P.y = oy; }
+      else if (!walkable(M, P.x, P.y, true)) { const nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn); }
+    }
+  }
+  // Pocket Rift Portal A<->B player teleport!
+  if (G.portals && (G.portals.cd || 0) <= 0) {
+    const pt = G.portals;
+    if (hyp(P.x - pt.ax, P.y - pt.ay) < 26) {
+      P.x = pt.bx; P.y = pt.by; pt.cd = 1.2; P.invul = Math.max(P.invul, 0.6);
+      addRing(pt.bx, pt.by, 6, 48, 0.3, '215,130,255'); addText(P.x, P.y - 32, '🕳️ RIFT WARP!', '#d89eff', 15); sfx('fp');
+    } else if (hyp(P.x - pt.bx, P.y - pt.by) < 26) {
+      P.x = pt.ax; P.y = pt.ay; pt.cd = 1.2; P.invul = Math.max(P.invul, 0.6);
+      addRing(pt.ax, pt.ay, 6, 48, 0.3, '100,235,255'); addText(P.x, P.y - 32, '🕳️ RIFT WARP!', '#8cf5ff', 15); sfx('fp');
+    }
   }
 }
 function updatePlayer(dt) {
@@ -2283,6 +2539,12 @@ function updateAscension(dt, nearD) {
   const asc = G.asc, P = G.player, D = G.dragon, st = G.stats; if (!asc || !P || P.dead || !D) return;
   if (asc.voidPhaseT > 0) asc.voidPhaseT = Math.max(0, asc.voidPhaseT - dt);
   if (asc.fracT > 0) asc.fracT = Math.max(0, asc.fracT - dt);
+  if (asc.bossMorphCd > 0) asc.bossMorphCd = Math.max(0, asc.bossMorphCd - dt);
+  if (G.portals) {
+    G.portals.life -= dt;
+    G.portals.cd = Math.max(0, (G.portals.cd || 0) - dt);
+    if (G.portals.life <= 0) G.portals = null;
+  }
   const head = D.segs[D.leader], baseD = st.damage * ascPowerMult() * st.dragonDamageMult;
   if (asc.phantomBlades > 0 && nearD) {
     for (let k = 0; k < asc.phantomBlades; k++) {
@@ -2354,6 +2616,79 @@ function updateAscension(dt, nearD) {
       addText(P.x, P.y - 44, '👑 SKYFIRE NOVA!', '#e8b8ff', 19);
     }
   }
+  // Bloodline Pact: 12-segment Friendly Golden Mini-Wyrm fetches loot & breathes fire on the boss!
+  if (asc.forbMiniWyrm) {
+    if (!G.miniWyrm) {
+      const segs = [];
+      for (let i = 0; i < 12; i++) segs.push({ x: P.x - i * 10, y: P.y });
+      G.miniWyrm = { x: P.x, y: P.y, segs, fireCd: 0.25, ang: 0 };
+    }
+    const mw = G.miniWyrm;
+    let tx = P.x + Math.cos(G.time * 2.4) * 90, ty = P.y + Math.sin(G.time * 2.4) * 90;
+    let loot = null, bestD = 360;
+    for (let i = 0; i < G.pickups.length; i++) {
+      const pk = G.pickups[i], it = ITEMS[pk.id];
+      if (!it || it.slot === 'hazard') continue;
+      const d = hyp(pk.x - mw.x, pk.y - mw.y);
+      if (d < bestD) { bestD = d; loot = pk; }
+    }
+    if (loot) { tx = loot.x; ty = loot.y; }
+    else if (head && head.alive && hyp(head.x - P.x, head.y - P.y) < 360) { tx = head.x + Math.cos(G.time * 3.5) * 65; ty = head.y + Math.sin(G.time * 3.5) * 65; }
+    const dx = tx - mw.x, dy = ty - mw.y, d = hyp(dx, dy) || 1;
+    const step = Math.min(d, 310 * dt);
+    mw.x += (dx / d) * step; mw.y += (dy / d) * step; mw.ang = Math.atan2(dy, dx);
+    mw.segs[0].x = mw.x; mw.segs[0].y = mw.y;
+    for (let i = 1; i < mw.segs.length; i++) {
+      const prev = mw.segs[i - 1], cur = mw.segs[i], sx = prev.x - cur.x, sy = prev.y - cur.y, sd = hyp(sx, sy) || 1;
+      if (sd > 9) { cur.x = prev.x - (sx / sd) * 9; cur.y = prev.y - (sy / sd) * 9; }
+    }
+    for (let i = G.pickups.length - 1; i >= 0; i--) {
+      const pk = G.pickups[i], it = ITEMS[pk.id];
+      if (it && it.slot !== 'hazard' && hyp(pk.x - mw.x, pk.y - mw.y) < 30 && giveItem(pk.id)) {
+        addRing(pk.x, pk.y, 4, 34, 0.25, '255,225,90', true); G.pickups.splice(i, 1);
+      }
+    }
+    if (head && head.alive && (mw.fireCd -= dt) <= 0 && hyp(head.x - mw.x, head.y - mw.y) < 280) {
+      mw.fireCd = 0.45;
+      addBeam(mw.x, mw.y, head.x, head.y, '#ffe46b', 6, 0.16);
+      damageSeg(head, baseD * 2.2, { label: '🐉', col: '#ffe878', direct: true, quiet: true });
+    }
+  }
+  // Mirror Army (4x Squad): 4 holographic stickmen fire synced bolts in diamond formation!
+  if (asc.forbMirrorArmy && head && head.alive) {
+    asc.mirrorArmyCd = (asc.mirrorArmyCd || 0) - dt;
+    if (asc.mirrorArmyCd <= 0) {
+      asc.mirrorArmyCd = 0.38;
+      const offs = [[-36, 0], [36, 0], [0, -28], [0, 28]];
+      for (const [ox, oy] of offs) {
+        const ax = P.x + ox, ay = P.y + oy, ang = Math.atan2(head.y - ay, head.x - ax);
+        spawnBullet(ang, ax, ay, 0.9);
+      }
+    }
+  }
+  // World-Soul Overdrive: continuous Aimed Orbital Sun-Beam scaling with Level^2 & melting Metal Vaults!
+  if (asc.forbWorldSoul) {
+    asc.worldSoulCd = (asc.worldSoulCd || 0) - dt;
+    if (asc.worldSoulCd <= 0) {
+      asc.worldSoulCd = 0.35;
+      const lvScale = 1 + (G.level * G.level) * 0.06;
+      const beamDmg = baseD * 1.4 * lvScale;
+      if (head && head.alive) {
+        addBeam(P.x, P.y, head.x, head.y, '#ffd84a', 11, 0.18);
+        damageSeg(head, beamDmg, { label: '🔥SUN', col: '#ffe866', direct: true, quiet: true });
+      }
+      // Melt locked Metal Vaults within 320px!
+      for (let i = G.chests.length - 1; i >= 0; i--) {
+        const c = G.chests[i];
+        if (c && c.locked && hyp(c.x - P.x, c.y - P.y) < 320) {
+          addBeam(P.x, P.y, c.x, c.y, '#ffae38', 8, 0.18);
+          c.hp -= Math.max(85, beamDmg * 0.25); c.flash = 0.15;
+          if (c.hp <= 0) breakMetalChest(c);
+          break;
+        }
+      }
+    }
+  }
 }
 
 // ============================================================ win / lose / upgrades UI
@@ -2382,9 +2717,20 @@ function loseGame() {
 function finishEnding() {
   if (G.endKind === 'win') {
     G.state = 'win'; const nc = levelCfg(G.level + 1);
-    setTxt($('wintitle'), `🏆 LEVEL ${G.level} CLEARED!`);
-    setTxt($('winsub'), `Keep your upgrades & items (+35% HP & +1 🧪) to face Level ${G.level + 1}: ${nc.name} (${nc.segs} scales)!`);
-    setTxt($('nextbtn'), `▶ NEXT LEVEL (LVL ${G.level + 1})`);
+    const hasJournal = window.DRAGON_JOURNAL && window.DRAGON_JOURNAL.loadCollection().length > 0;
+    if (G.level >= 90 && hasJournal) {
+      G.horizonEnding = true;
+      const horizonId = 8001 + ((Math.random() * 1000) | 0);
+      const hp = window.DRAGON_JOURNAL.getPage(horizonId);
+      if (hp) { window.DRAGON_JOURNAL.savePageId(hp.id); G.lastFoundJournal = hp; }
+      setTxt($('wintitle'), '🌅 THE HORIZON ENDING — FREE BEYOND LEVEL 90!');
+      setTxt($('winsub'), `The 84 shackles shatter into sunlight! You & the Wyrm soar past the northern caldera rim over the Seven Seas. (Unlocked Horizon Journal ${hp ? hp.code : '#8001'}!)`);
+      setTxt($('nextbtn'), `▶ FLY BEYOND (ENDLESS LVL ${G.level + 1})`);
+    } else {
+      setTxt($('wintitle'), `🏆 LEVEL ${G.level} CLEARED!`);
+      setTxt($('winsub'), `Keep your upgrades & items (+35% HP & +1 🧪) to face Level ${G.level + 1}: ${nc.name} (${nc.segs} scales)!`);
+      setTxt($('nextbtn'), `▶ NEXT LEVEL (LVL ${G.level + 1})`);
+    }
     $('winstats').innerHTML = statsLine(); $('winstats').className = 'stats'; showScreen('victory');
   } else {
     G.state = 'over'; $('overstats').innerHTML = statsLine();
@@ -2422,29 +2768,43 @@ function drawAscCard(topOnly) {
   return findUpgradeById(G.ascDeck.pop()) || pool[0];
 }
 function tierLabel(tier) {
+  if (tier === 'forbidden') return '🌌 FORBIDDEN RELIC';
   if (tier && tier.startsWith('asc')) { const n = Number(tier.slice(3)); return (window.ASCENSION_TIERS && window.ASCENSION_TIERS[n] && window.ASCENSION_TIERS[n].badge) || `✨ TIER ${n}`; }
   return tier === 'mythic' ? '👑 MYTHIC · TOP 20%' : tier === 'rare' ? '★ RARE' : 'COMMON';
 }
 function showUpgrade() {
   const ups = getUpgrades(), mode = G.pendingQueue.length ? G.pendingQueue[0] : 1;
   const isMilestone = mode === 3, isVault = mode === 2, ascAvail = G.level >= 15 && getAscUpgrades(G.level).length >= 2;
+  const fateDice = !!(G.asc && G.asc.forbFateDice);
   let pair = null;
   if (isMilestone && ascAvail) {
     const maxTier = Math.min(6, Math.floor(G.level / 15)), top = shuf(getAscUpgrades(G.level).filter((u) => u.ascTier === maxTier), Math.random);
-    pair = [top[0], top[1] || top[0]]; G.offers = [0, 1];
+    pair = fateDice && top.length >= 3 ? [top[0], top[1], top[2]] : [top[0], top[1] || top[0]];
+    G.offers = pair.map((_, idx) => idx);
   } else if (ascAvail && (isVault || Math.random() < 0.72)) {
     const a = drawAscCard(isVault); let b = drawAscCard(isVault);
     if (!b || b.id === a.id) b = getAscUpgrades(G.level).find((u) => u.id !== a.id) || a;
-    pair = [a, b]; G.offers = [0, 1];
+    pair = [a, b];
+    if (fateDice) {
+      let c = drawAscCard(isVault);
+      if (!c || c.id === a.id || c.id === b.id) c = getAscUpgrades(G.level).find((u) => u.id !== a.id && u.id !== b.id) || a;
+      pair.push(c);
+    }
+    G.offers = pair.map((_, idx) => idx);
   } else {
     const a = drawCard(isVault); let b = drawCard(isVault);
     if (b === a) { const alt = drawCard(isVault); G[isVault ? 'vaultDeck' : 'deck'].unshift(b); b = alt; }
     G.offers = [a, b]; pair = [ups[a], ups[b]];
+    if (fateDice) {
+      let c = drawCard(isVault);
+      if (c === a || c === b) { const alt = drawCard(isVault); if (alt !== a && alt !== b) c = alt; }
+      G.offers.push(c); pair.push(ups[c]);
+    }
   }
   G.offerObjs = pair;
   const maxTier = Math.min(6, Math.floor(G.level / 15)), tInfo = window.ASCENSION_TIERS && window.ASCENSION_TIERS[maxTier];
   setTxt($('upTitle'), isMilestone ? `✨ Ascension Tier ${maxTier} Unlocked!` : (isVault ? '🔐 Colored Vault Unlocked!' : (pair[0].ascTier ? '⚡ Ascended Relic Found!' : '🧰 Treasure Found!')));
-  setTxt($('upSub'), isMilestone && tInfo ? `${tInfo.name} — Choose your Ascension Power!` : (isVault ? (pair[0].ascTier ? 'Ascension Vault — 2× POWER BONUS!' : 'Top 20% MYTHIC Relics — 2× POWER BONUS!') : (pair[0].ascTier ? 'High-Level Ascension Relics (Levels 15–90+)' : 'Choose one relic upgrade (Common & Rare)')));
+  setTxt($('upSub'), fateDice ? '🎲 Fate-Breaker Dice: Choose 1 & automatically claim a BONUS 2nd relic!' : (isMilestone && tInfo ? `${tInfo.name} — Choose your Ascension Power!` : (isVault ? (pair[0].ascTier ? 'Ascension Vault — 2× POWER BONUS!' : 'Top 20% MYTHIC Relics — 2× POWER BONUS!') : (pair[0].ascTier ? 'High-Level Ascension Relics (Levels 15–90+)' : 'Choose one relic upgrade (Common & Rare)'))));
   const box = $('cards'); box.innerHTML = '';
   pair.forEach((u, i) => {
     const have = G.picks[u.id] || 0, tier = u.tier || 'common', el = document.createElement('button');
@@ -2465,17 +2825,24 @@ function applyUpgrade(up) {
 }
 function pickUpgrade(i) {
   if (G.state !== 'upgrade' || !G.offers || performance.now() - G.modalT < 350) return;
-  const up = (G.offerObjs && G.offerObjs[i]) || getUpgrades()[G.offers[i]], mode = G.pendingQueue.length ? G.pendingQueue.shift() : 1, mult = mode === 2 ? 2 : 1;
+  const offers = G.offerObjs || [];
+  const up = offers[i] || getUpgrades()[G.offers[i]], mode = G.pendingQueue.length ? G.pendingQueue.shift() : 1, mult = mode === 2 ? 2 : 1;
   for (let k = 0; k < mult; k++) applyUpgrade(up);
+  // Fate-Breaker Dice: automatically claim the next unpicked offer as a bonus 2nd upgrade!
+  let bonusUp = null;
+  if (G.asc && G.asc.forbFateDice && offers.length >= 2) {
+    bonusUp = offers[(i + 1) % offers.length];
+    if (bonusUp) for (let k = 0; k < mult; k++) applyUpgrade(bonusUp);
+  }
   G.pending = Math.max(0, G.pending - 1); sfx('pick');
-  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name, up.ascTier ? '#ffe878' : (up.tier === 'mythic' ? '#f3b8ff' : '#ffe066'), mult > 1 ? 18 : 16);
+  addText(G.player.x, G.player.y - 40, (mult > 1 ? '2× ' : '') + up.emoji + ' ' + up.name + (bonusUp ? ` + 🎲 ${bonusUp.emoji}` : ''), up.ascTier ? '#ffe878' : (up.tier === 'mythic' ? '#f3b8ff' : '#ffe066'), mult > 1 ? 18 : 16);
   G.offers = null; G.offerObjs = null; G.player.invul = Math.max(G.player.invul, 0.8);
   if (G.pending > 0) { showUpgrade(); return; }
   G.state = 'playing'; showScreen(null); updateHUD(true);
 }
 function renderUpgradeChips() {
   const box = $('upgrades'); if (!box) return; box.innerHTML = '';
-  const rk = { asc6: -6, asc5: -5, asc4: -4, asc3: -3, asc2: -2, asc1: -1, mythic: 0, rare: 1, common: 2 }, active = []; let total = 0;
+  const rk = { forbidden: -10, asc6: -6, asc5: -5, asc4: -4, asc3: -3, asc2: -2, asc1: -1, mythic: 0, rare: 1, common: 2 }, active = []; let total = 0;
   for (const id in G.picks) { const cnt = G.picks[id] | 0; if (cnt <= 0) continue; const u = findUpgradeById(id); if (u) { total += cnt; active.push({ u, cnt, r: rk[u.tier || 'common'] ?? 2 }); } }
   active.sort((a, b) => a.r - b.r || b.cnt - a.cnt);
   const exp = !!G._upgradesExpanded, shown = exp ? active : active.slice(0, 4);
@@ -2515,8 +2882,14 @@ function updateHUD(force) {
   if ($('dashbtn')) $('dashbtn').classList.toggle('cd', !dashReady);
   if ($('potionbtn')) $('potionbtn').classList.toggle('empty', P.potions <= 0); setTxt($('potioncnt'), String(P.potions));
   const ib = $('itembtn'), activeIt = P.itemId && ITEMS[P.itemId] ? ITEMS[P.itemId] : null;
-  if (ib) { ib.classList.toggle('empty', !activeIt || P.itemCount <= 0); ib.title = activeIt ? `${activeIt.name}: ${activeIt.desc} [E]` : 'No Tactical Item [E]'; }
-  setTxt($('itemicon'), activeIt ? activeIt.emoji : '💣'); setTxt($('itemcnt'), String(P.itemCount || 0));
+  const bossMorphAvail = !activeIt && G.asc && G.asc.forbBossMorph;
+  const bossMorphReady = bossMorphAvail && (G.asc.bossMorphCd || 0) <= 0;
+  if (ib) {
+    ib.classList.toggle('empty', (!activeIt || P.itemCount <= 0) && !bossMorphReady);
+    ib.title = activeIt ? `${activeIt.name}: ${activeIt.desc} [E]` : (bossMorphAvail ? `👑 Boss-Swap Crown: Golden Dragon Morph [E]${bossMorphReady ? ' (READY)' : ` (${Math.ceil(G.asc.bossMorphCd)}s)`}` : 'No Tactical Item [E]');
+  }
+  setTxt($('itemicon'), activeIt ? activeIt.emoji : (bossMorphAvail ? '👑' : '💣'));
+  setTxt($('itemcnt'), activeIt ? String(P.itemCount || 0) : (bossMorphAvail ? (bossMorphReady ? 'GO' : `${Math.ceil(G.asc.bossMorphCd)}s`) : '0'));
   setTxt($('dname'), `LVL ${G.level} · ${lcfg.name}`);
   let sum = 0; for (const s of D.segs) if (s.alive) sum += s.hp;
   setW($('dfill'), sum / D.totalMax); setTxt($('dtext'), `${D.aliveCount}/${D.segCount || SEGMENTS} · ${fmtNum(sum)} HP`); setTxt($('chestcount'), '🧰 ' + G.opened);
@@ -2580,12 +2953,14 @@ G.debug = {
   teleportToNode(id) { const p = nodePos(id); G.player.x = p.x; G.player.y = p.y; },
   give(idx) { applyUpgrade(getUpgrades()[idx]); },
   giveAsc(id) { const u = findUpgradeById(id); if (u) applyUpgrade(u); return !!u; },
+  giveForbidden(id) { return applyForbiddenRelic(id); },
   giveItem(id) { return giveItem(id); }, usePotion() { return usePotion(); }, useItem() { return useActiveItem(); },
   nextLevel() { nextLevel(); },
   setLevel(n) { G.level = Math.max(1, n | 0); newGame(false, true); G.state = 'playing'; showScreen(null); setPlayingClass(true); updateHUD(true); },
   toggleFP(force) { return toggleFirstPerson(force); }, triggerAnomaly(id) { return triggerAnomaly(id); }, fireDroneStrike(wx, wy) { return fireDroneStrike(wx, wy); },
-  openWizard() { return openWizardModal(); }, pickWizardChest(i, k) { return pickWizardChest(i, k); }, leaveWizard() { return leaveWizardIsland(); },
+  openWizard() { return openWizardModal(); }, pickWizardChest(i, k, r) { return pickWizardChest(i, k, r); }, leaveWizard() { return leaveWizardIsland(); },
   showJournal(id) { return window.DRAGON_JOURNAL ? showJournalPage(window.DRAGON_JOURNAL.getPage(id), false) : false; },
+  spawnWindPage(ev) { return spawnWindJournalPage(ev); },
   spawnKey(col) { return spawnPickup(G.player.x + 56, G.player.y, 'key_' + (col || 'ruby'), true); },
   spawnMetalChest(col) { const c = makeChest(G.player.x + 84, G.player.y, col || 'ruby'); G.chests.push(c); return c; },
   spawnMinion(type) { return spawnMinion(type); }, jump() { return triggerJump(); }, selectCharacter(id) { return selectCharacter(id); },
@@ -2599,16 +2974,22 @@ G.debug = {
 
 G.fn = {
   fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
-  updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, getAscUpgrades, findUpgradeById, sanitizeStats, dragonSpeed,
+  updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, getAscUpgrades, getForbiddenRelics, applyForbiddenRelic, findUpgradeById, sanitizeStats, dragonSpeed,
   pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest, breakMetalChest,
   toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, triggerJump, startDragonFlight,
   usePotion, useActiveItem, giveItem, nextLevel, spawnMinion, damageMinion, addCombo, checkBossPhases, isSolidTile, walkable,
   checkSynergies, styleRank, distField, ascPowerMult, spawnPickup, spawnPoisonPickup, hitPoisonOrb, updatePickups, fmtNum,
   tamerStats, devourMinion, crushVaultWithDragon, triggerSwapSelfCrash, fireRiderBreath, openWizardModal, pickWizardChest, leaveWizardIsland, showJournalPage, closeJournalModal, openJournalCodex,
+  awardFieldJournal, spawnWindJournalPage, updateJournalDrops,
 };
 
 function updateBridges(dt) {
   const M = G.M, P = G.player; if (!M || !M.bridges || !M.bridges.length) return;
+  // Chronos Eraser freezes all shifting bridges permanently solid!
+  if (G.asc && G.asc.forbChronos) {
+    for (const b of M.bridges) { b.state = 'up'; b.open = false; b.shift = 0; b.warnFrac = 0; }
+    return;
+  }
   const tr = 0.36;
   for (const b of M.bridges) {
     const u = (G.time + b.phase) % b.cycle, upDur = Math.max(1.2, b.cycle - b.warnDur - b.downDur);
@@ -3223,15 +3604,16 @@ function drawPickups() {
     drawShadow(sx, sy, 12, 5.5, 0.34);
     if (isHaz) {
       const pulse = 18 + Math.sin(G.time * 9 + pk.phase) * 4;
-      ctx.strokeStyle = pk.id === 'poison_orb' ? 'rgba(124,255,58,0.75)' : 'rgba(255,43,110,0.82)';
-      ctx.lineWidth = 2; ell(sx, sy, pulse, pulse * SKY); ctx.stroke();
+      ctx.strokeStyle = pk.golden ? 'rgba(255,222,72,0.92)' : (pk.id === 'poison_orb' ? 'rgba(124,255,58,0.75)' : 'rgba(255,43,110,0.82)');
+      ctx.lineWidth = pk.golden ? 2.8 : 2; ell(sx, sy, pulse, pulse * SKY); ctx.stroke();
+      if (pk.golden) ctx.drawImage(SPR.glowGold, sx - 26, sy - 40 + bob, 52, 52);
     }
     const sp = SPR.pickup[pk.id];
     if (sp) ctx.drawImage(sp, sx - 28, sy - 43 + bob);
     if (pk.flash > 0) {
       ctx.fillStyle = 'rgba(255,255,255,0.78)'; ctx.beginPath(); ctx.arc(sx, sy - 15 + bob, 13, 0, TAU); ctx.fill();
     }
-    if (pk.id === 'poison_orb' && pk.hp > 0 && pk.hp < 3) hpBar(sx, sy - 33 + bob, 24, pk.hp / 3, '#7cff3a');
+    if (pk.id === 'poison_orb' && pk.hp > 0 && pk.hp < 3) hpBar(sx, sy - 33 + bob, 24, pk.hp / 3, pk.golden ? '#ffe46b' : '#7cff3a');
   }
 }
 
@@ -3397,11 +3779,63 @@ function drawRiderBreath() {
   ctx.globalAlpha = 1;
 }
 
+function drawJournalDrops() {
+  const drops = G.journalDrops; if (!drops || !drops.length) return;
+  const M = G.M;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const d of drops) {
+    if (d.warnOnly && M && M.bridges) { const br = M.bridges[d.bridgeIdx]; if (!br || br.state !== 'warn') continue; }
+    const sx = d.x + SKX * d.y, sy = SKY * d.y - (d.z || 14);
+    if (!inView(sx, sy, 64)) continue;
+    const bob = Math.sin(G.time * 5 + (d.phase || 0)) * 5;
+    ctx.drawImage(SPR.glowGold, sx - 28, sy - 28 + bob, 56, 56);
+    ctx.strokeStyle = d.col || '#ffe48c'; ctx.lineWidth = 2; ell(sx, SKY * d.y, 18, 18 * SKY); ctx.stroke();
+    ctx.font = '20px system-ui,sans-serif'; ctx.fillText(d.emoji || '📜', sx, sy + bob);
+    ctx.font = '900 9px system-ui,sans-serif'; ctx.fillStyle = d.col || '#ffe88a';
+    ctx.fillText(d.label || 'JOURNAL', sx, sy - 20 + bob);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawPortals() {
+  const pt = G.portals; if (!pt) return;
+  const pulse = 1 + 0.14 * Math.sin(G.time * 9);
+  for (const [x, y, col, lbl] of [[pt.ax, pt.ay, '#5ee8ff', 'A'], [pt.bx, pt.by, '#e078ff', 'B']]) {
+    const sx = x + SKX * y, sy = SKY * y; if (!inView(sx, sy, 56)) continue;
+    ctx.drawImage(lbl === 'A' ? SPR.glowCyan : SPR.glowPurple, sx - 32, sy - 32, 64, 64);
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ell(sx, sy - 8, 22 * pulse, 15 * pulse); ctx.stroke();
+    ctx.fillStyle = 'rgba(20,8,40,0.65)'; ell(sx, sy - 8, 15 * pulse, 10 * pulse); ctx.fill();
+  }
+}
+
+function drawMiniWyrm() {
+  const mw = G.miniWyrm; if (!mw || !mw.segs) return;
+  ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#7a3c06'; ctx.lineWidth = 1.4;
+  for (let i = mw.segs.length - 1; i >= 0; i--) {
+    const s = mw.segs[i], sx = s.x + SKX * s.y, sy = SKY * s.y - 18 - Math.sin(G.time * 7 + i * 0.5) * 3;
+    if (!inView(sx, sy, 28)) continue;
+    const r = i === 0 ? 8.5 : Math.max(3.5, 7.2 - i * 0.35);
+    ctx.beginPath(); ctx.arc(sx, sy, r, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+}
+
+function drawMirrorArmy() {
+  const P = G.player; if (!P || P.dead || !(G.asc && G.asc.forbMirrorArmy)) return;
+  ctx.save(); ctx.globalAlpha = 0.55;
+  for (const [ox, oy] of [[-36, 0], [36, 0], [0, -28], [0, 28]]) {
+    const sx = (P.x + ox) + SKX * (P.y + oy), sy = SKY * (P.y + oy) - (P.z || 0);
+    if (!inView(sx, sy, 48)) continue;
+    ctx.drawImage(SPR.glowCyan, sx - 20, sy - 34, 40, 40);
+    ctx.drawImage(SPR.pBody, sx - 14, sy - 30); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5);
+  }
+  ctx.restore();
+}
+
 function drawWorld() {
   const R = G.R, D = G.dragon, P = G.player; segBarsDrawn = 0; segFlashDrawn = 0;
   const mx0 = clamp(viewL + PADX - 4, 0, R.w), my0 = clamp(viewT + PADY - 4, 0, R.h), mx1 = clamp(viewR + PADX + 4, 0, R.w), my1 = clamp(viewB + PADY + 4, 0, R.h);
   if (mx1 - mx0 > 1 && my1 - my0 > 1) ctx.drawImage(R.canvas, mx0 * MAP_K, my0 * MAP_K, (mx1 - mx0) * MAP_K, (my1 - my0) * MAP_K, mx0 - PADX, my0 - PADY, mx1 - mx0, my1 - my0);
-  drawSecretIsland(G.M); drawBridges(G.M); drawMagmaFlood(G.M); drawBraziers(G.M); drawHazards(); drawDiveTelegraph(D); drawPickups(); drawShrines(); drawRiderBreath();
+  drawSecretIsland(G.M); drawBridges(G.M); drawMagmaFlood(G.M); drawBraziers(G.M); drawHazards(); drawDiveTelegraph(D); drawPortals(); drawPickups(); drawJournalDrops(); drawShrines(); drawRiderBreath(); drawMirrorArmy(); drawMiniWyrm();
   for (const r of G.rings) {
     const sx = r.x + SKX * r.y, sy = SKY * r.y; if (!inView(sx, sy, r.max + 10)) continue;
     const t = 1 - r.life / r.maxLife, rad = lerp(r.r, r.max, t);
@@ -3797,6 +4231,18 @@ function drawAnomalyPostFx(camX, camY, curZoom, mirror, isFP) {
         ctx.beginPath(); ctx.arc(ex - sep, ey, Math.max(2.6, sep * 0.45), 0, TAU); ctx.arc(ex + sep, ey, Math.max(2.6, sep * 0.45), 0, TAU); ctx.fill();
       }
     }
+    if (!isFP && G.journalDrops && G.journalDrops.length) {
+      for (const jd of G.journalDrops) {
+        if (!jd.eclipseOnly) continue;
+        let jx = (jd.x + SKX * jd.y - camX) * curZoom + cw * 0.5;
+        if (mirror) jx = cw - jx;
+        const jy = (SKY * jd.y - 16 - camY) * curZoom + ch * 0.5;
+        if (jx > -40 && jx < cw + 40 && jy > -40 && jy < ch + 40) {
+          ctx.drawImage(SPR.glowPurple, jx - 28, jy - 28, 56, 56);
+          ctx.fillStyle = '#f3d5ff'; ctx.beginPath(); ctx.arc(jx, jy, 4.5, 0, TAU); ctx.fill();
+        }
+      }
+    }
   }
   if (fx.drone.active) {
     ctx.fillStyle = 'rgba(8,34,24,0.16)'; ctx.fillRect(0, 0, cw, ch); ctx.strokeStyle = 'rgba(95,255,185,0.11)'; ctx.lineWidth = 1; ctx.beginPath();
@@ -3828,7 +4274,7 @@ function drawOverlay() {
         let bt = null, bd = 1e9; for (const t of fx.swap.totems) if (t.alive) { const d = hyp(t.x - D.x, t.y - D.y); if (d < bd) { bd = d; bt = t; } }
         if (bt) arrow(bt.x, bt.y, '#ffe552');
       } else {
-        if (fx && fx.riderT > 0 && G.M && G.M.secretIsland && !G.M.secretIsland.visited) arrow(G.M.secretIsland.x, G.M.secretIsland.y, '#d89eff');
+        if (((fx && fx.riderT > 0) || (G.asc && G.asc.forbWings)) && G.M && G.M.secretIsland && !G.M.secretIsland.visited) arrow(G.M.secretIsland.x, G.M.secretIsland.y, '#d89eff');
         const h = D.segs[D.leader]; if (h && h.alive) arrow(h.x, h.y, D.flight.mode !== 'ground' ? '#ff9d2a' : '#ff3a22');
         let bc = null, bd = 1e9; for (const c of G.chests) { const d = hyp(c.x - P.x, c.y - P.y); if (d < bd) { bd = d; bc = c; } }
         if (bc) arrow(bc.x, bc.y, bc.locked ? KEY_COLORS[bc.keyColor].col : '#ffd23a');
@@ -3924,7 +4370,8 @@ function bindInput() {
     if (k === 'v' && G.state === 'playing') { if (G.fp.active) toggleFirstPerson(false); else if (G.fx && G.fx.drone.active) { G.fx.drone.active = false; G.fx.drone.t = 0; } }
     if (k === 'm') toggleMute();
     if (k === 'p' || k === 'escape') togglePause();
-    if (G.state === 'upgrade' && (k === '1' || k === '2')) pickUpgrade(+k - 1);
+    if (k === 'b' && G.state === 'playing') { if (G.lastFoundJournal) { if ($('journal-toast')) $('journal-toast').classList.remove('on'); showJournalPage(G.lastFoundJournal, false); } else openJournalCodex(); }
+    if (G.state === 'upgrade' && (k === '1' || k === '2' || (k === '3' && G.offerObjs && G.offerObjs.length >= 3))) pickUpgrade(+k - 1);
     if (k === 'enter') { if (G.state === 'title' || G.state === 'over') startGame(); else if (G.state === 'win') nextLevel(); else if (G.state === 'paused') togglePause(); }
     initAudio();
   });
@@ -3960,6 +4407,7 @@ function bindInput() {
     ['wizLeaveBtn', leaveWizardIsland], ['jCloseBtn', closeJournalModal],
     ['jSavePngBtn', () => { if (window.DRAGON_JOURNAL && G.journalPage) window.DRAGON_JOURNAL.exportPagePng(G.journalPage); }],
     ['codexbtn', openJournalCodex], ['codexCloseBtn', () => showScreen(G.state === 'paused' ? 'pause' : null)],
+    ['journal-toast', () => { if (G.lastFoundJournal) { if ($('journal-toast')) $('journal-toast').classList.remove('on'); showJournalPage(G.lastFoundJournal, false); } }],
   ]) on(id, fn);
   document.querySelectorAll('#wizChests .wiz-chest').forEach((btn) => {
     btn.addEventListener('click', () => pickWizardChest(Number(btn.dataset.wc) || 0));

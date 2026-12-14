@@ -235,6 +235,27 @@
   .lb-empty { text-align: center; padding: 20px !important; color: #c7a07a !important; }
   #online-toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); z-index: 70; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; background: rgba(20, 8, 4, 0.95); border: 1.5px solid #ffd24a; color: #fff3d1; padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 800; box-shadow: 0 8px 24px rgba(0,0,0,0.65); max-width: 92vw; text-align: center; }
   #online-toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .wiz-box { max-width: 680px; width: 92vw; background: radial-gradient(circle at top, rgba(64,28,96,0.96), rgba(16,8,28,0.98)); border: 2px solid #c98cff; border-radius: 20px; padding: 22px 22px 18px; box-shadow: 0 22px 60px rgba(0,0,0,0.8), 0 0 36px rgba(175,95,255,0.28); text-align: center; }
+  .wiz-head { font-size: 24px; font-weight: 900; color: #f5d8ff; margin: 0 0 6px; text-shadow: 0 2px 12px rgba(180,95,255,0.55); }
+  .wiz-quote { color: #e2caff; font-size: 13.5px; line-height: 1.5; margin: 0 0 16px; font-style: italic; }
+  .wiz-chests { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 14px; }
+  .wiz-chest { cursor: pointer; background: linear-gradient(180deg, rgba(84,38,128,0.88), rgba(34,14,56,0.94)); border: 2px solid rgba(210,150,255,0.55); border-radius: 16px; padding: 16px 10px; color: #fff3d6; transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s; }
+  .wiz-chest:hover { transform: translateY(-4px) scale(1.02); border-color: #ffe27a; box-shadow: 0 0 24px rgba(255,215,90,0.4); }
+  .wiz-chest .wc-ico { font-size: 34px; display: block; margin-bottom: 6px; }
+  .wiz-chest .wc-ttl { font-weight: 900; font-size: 14px; color: #ffe58a; }
+  .wiz-chest .wc-sub { font-size: 11.5px; color: #d8beff; margin-top: 4px; }
+  .parchment { max-width: 660px; width: 92vw; max-height: 86vh; overflow-y: auto; background: linear-gradient(160deg, #f6e7c4 0%, #ecd4a2 55%, #dcba7c 100%); color: #2b1506; border: 3px solid #6e4118; border-radius: 16px; padding: 22px 24px 18px; box-shadow: 0 24px 70px rgba(0,0,0,0.85), inset 0 0 36px rgba(120,68,18,0.22); text-align: left; font-family: Georgia, 'Times New Roman', serif; }
+  .j-badge { display: inline-flex; align-items: center; gap: 6px; background: #4e1e08; color: #ffe48c; padding: 4px 11px; border-radius: 999px; font-family: system-ui, sans-serif; font-size: 11.5px; font-weight: 900; letter-spacing: 0.4px; margin-bottom: 8px; }
+  .j-title { margin: 2px 0 4px; font-size: 21px; font-weight: 900; color: #2f1204; }
+  .j-meta { font-size: 12.5px; color: #6e3d16; font-style: italic; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(110,60,18,0.32); }
+  .j-body p { margin: 0 0 11px; font-size: 15px; line-height: 1.62; color: #261205; }
+  .j-ps { font-size: 13px; font-style: italic; color: #5f2d0d; margin: 10px 0 12px; padding-top: 8px; border-top: 1px dashed rgba(110,60,18,0.38); }
+  .j-tip { background: rgba(78,30,8,0.12); border: 1.5px solid #8a4d18; border-radius: 10px; padding: 8px 12px; font-family: system-ui, sans-serif; font-size: 12.5px; font-weight: 800; color: #4d1f07; margin-bottom: 12px; }
+  .j-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; font-family: system-ui, sans-serif; }
+  .codex-list { max-height: 46vh; overflow-y: auto; display: grid; gap: 8px; margin: 10px 0 14px; text-align: left; }
+  .codex-item { cursor: pointer; padding: 10px 12px; border-radius: 12px; background: rgba(45,18,8,0.85); border: 1px solid rgba(255,205,120,0.35); color: #ffeed6; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .codex-item:hover { border-color: #ffe078; background: rgba(74,30,12,0.92); }
+  @media (max-width: 560px) { .wiz-chests { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -311,12 +332,50 @@
 </div>
 
 <div class="screen" id="pause">
-  <div class="panel-box" style="max-width:360px">
+  <div class="panel-box" style="max-width:380px">
     <h2>⏸ Paused</h2>
     <div class="btn-row">
       <button class="btn" id="resumebtn">▶ RESUME</button>
       <button class="btn sec" id="settingsbtn">⚙️ SETTINGS</button>
+      <button class="btn sec" id="codexbtn">📖 JOURNAL</button>
     </div>
+  </div>
+</div>
+
+<div class="screen" id="wizardmodal">
+  <div class="wiz-box">
+    <div class="wiz-head">🧙‍♂️ The Mysterious Wizard of the North Island</div>
+    <p class="wiz-quote" id="wizQuote">"Bold rider, few ever fly past the northern rim. Three shuffled chests rest before you — one hides Forbidden Power beyond Ascension, one holds an ultra-rare 0.01% page from the Dragon's own journal, and one will unmake your run back to Level 1. Choose carefully… or leave them alone."</p>
+    <div class="wiz-chests" id="wizChests">
+      <button class="wiz-chest" data-wc="0" type="button"><span class="wc-ico">🧰</span><span class="wc-ttl">Arcane Chest I</span><span class="wc-sub">Sealed by Violet Runes</span></button>
+      <button class="wiz-chest" data-wc="1" type="button"><span class="wc-ico">🧰</span><span class="wc-ttl">Arcane Chest II</span><span class="wc-sub">Humming with Starlight</span></button>
+      <button class="wiz-chest" data-wc="2" type="button"><span class="wc-ico">🧰</span><span class="wc-ttl">Arcane Chest III</span><span class="wc-sub">Smells of Old Smoke</span></button>
+    </div>
+    <button class="btn sec" id="wizLeaveBtn" type="button">🕊️ LEAVE THEM ALONE &amp; RETURN SAFELY</button>
+  </div>
+</div>
+
+<div class="screen" id="journalmodal">
+  <div class="parchment">
+    <div class="j-badge" id="jBadge">📖 DRAGON'S JOURNAL · #0001 / 10,000 · 0.01% DROP</div>
+    <h2 class="j-title" id="jTitle">Desk 14 &amp; The Wind Past the Rim</h2>
+    <div class="j-meta" id="jMeta">Era III · Caldera High</div>
+    <div class="j-body" id="jBody"></div>
+    <div class="j-ps" id="jPs"></div>
+    <div class="j-tip">📸 <b>SCREENSHOT &amp; SAVE THIS PAGE!</b> Every page out of 10,000 has only a <b>0.01% (1 in 10,000)</b> chance to drop. Keep your piece of the Dragon's life!</div>
+    <div class="j-actions">
+      <button class="btn sec" id="jSavePngBtn" type="button" style="background:#5a2a0c;border-color:#8d4d1e;color:#fff4d4;padding:9px 15px;font-size:13px;">🖼️ SAVE CARD PNG</button>
+      <button class="btn" id="jCloseBtn" type="button" style="padding:9px 18px;font-size:13px;">✓ CONTINUE BATTLE</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="codexmodal">
+  <div class="panel-box" style="max-width:520px">
+    <h2>📖 Dragon's Journal Archive</h2>
+    <p id="codexCount" style="color:#ffd898;font-size:13px;margin:4px 0 8px;">0 / 10,000 pages discovered (0.01% chance per unique page)</p>
+    <div class="codex-list" id="codexList"></div>
+    <button class="btn" id="codexCloseBtn" type="button">✕ CLOSE</button>
   </div>
 </div>
 
@@ -458,8 +517,9 @@
 
 <div id="online-toast"></div>
 
-<script src="upgrades.js?v=20261215"></script>
-<script src="core.js?v=20261215"></script>
-<script src="online.js?v=20261215"></script>
+<script src="upgrades.js?v=20261216"></script>
+<script src="journal.js?v=20261216"></script>
+<script src="core.js?v=20261216"></script>
+<script src="online.js?v=20261216"></script>
 </body>
 </html>

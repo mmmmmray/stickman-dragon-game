@@ -47,18 +47,19 @@ export class GameLobby {
 
   async loadState() {
     if (this.ready) return;
-    const st = await this.ctx.storage.get(["sessions", "waitlist", "invites", "leaderboard", "publicOrigin"]);
+    const st = await this.ctx.storage.get(["sessions", "waitlist", "invites", "leaderboard", "publicOrigin", "dailyCrown"]);
     this.sessions = new Map((st.get("sessions") || []).map((s) => [s.id, s]));
     this.waitlist = st.get("waitlist") || [];
     this.invites = new Map((st.get("invites") || []).map((i) => [i.token, i]));
     this.leaderboard = st.get("leaderboard") || [];
+    this.dailyCrown = st.get("dailyCrown") || null;
     if (st.get("publicOrigin")) this.publicOrigin = st.get("publicOrigin");
     this.ready = true;
   }
 
   async save(saveLb = false) {
     const b = { sessions: [...this.sessions.values()], waitlist: this.waitlist, invites: [...this.invites.values()], publicOrigin: this.publicOrigin };
-    if (saveLb) b.leaderboard = this.leaderboard;
+    if (saveLb) { b.leaderboard = this.leaderboard; b.dailyCrown = this.dailyCrown || null; }
     await this.ctx.storage.put(b);
   }
 
@@ -125,7 +126,9 @@ export class GameLobby {
     const activeCount = this.sessions.size, reservedCount = this.invites.size;
     const players = [...this.sessions.values()].map((s) => summarize(s, this.frames)).sort((a, b) => b.score - a.score || a.joinedAt - b.joinedAt);
     const windEvent = (this.windEvent && Date.now() - this.windEvent.at < 45000) ? this.windEvent : null;
-    return { maxPlayers: MAX_PLAYERS, activeCount, reservedCount, waitlistCount: this.waitlist.length, spotsLeft: Math.max(0, MAX_PLAYERS - activeCount - reservedCount), emailConfigured: this.emailConfigured(), players, leaderboard: this.leaderboard, windEvent };
+    const today = new Date().toISOString().slice(0, 10);
+    const dailyCrown = (this.dailyCrown && this.dailyCrown.date === today) ? this.dailyCrown : null;
+    return { maxPlayers: MAX_PLAYERS, activeCount, reservedCount, waitlistCount: this.waitlist.length, spotsLeft: Math.max(0, MAX_PLAYERS - activeCount - reservedCount), emailConfigured: this.emailConfigured(), players, leaderboard: this.leaderboard, windEvent, dailyCrown };
   }
 
   send(ws, msg) { try { ws.send(typeof msg === "string" ? msg : JSON.stringify(msg)); } catch (_) {} }
@@ -323,20 +326,27 @@ export class GameLobby {
 
     if (path === "/api/leaderboard" && m === "GET") {
       const dev = url.searchParams.get("device") || "all";
-      return json({ ok: true, device: dev, leaderboard: (dev === "pc" || dev === "mobile") ? this.leaderboard.filter((e) => e.device === dev) : this.leaderboard });
+      const today = new Date(now).toISOString().slice(0, 10);
+      const dailyCrown = (this.dailyCrown && this.dailyCrown.date === today) ? this.dailyCrown : null;
+      return json({ ok: true, device: dev, dailyCrown, leaderboard: (dev === "pc" || dev === "mobile") ? this.leaderboard.filter((e) => e.device === dev) : this.leaderboard });
     }
 
     if (path === "/api/leaderboard" && m === "POST") {
       const b = await this.readBody(request), score = Math.round(Number(b.score) || 0), level = Math.max(1, Math.min(999, Math.round(Number(b.level) || 1)));
       if (!Number.isFinite(score) || score < 0 || score > 50_000_000) return json({ ok: false, error: "Invalid score" }, 400);
-      const entry = { id: makeToken(), name: cleanName(b.name), score, level, charId: String(b.charId || "default").slice(0, 16), device: cleanDev(b.device), diff: b.diff === "hard" ? "hard" : "normal", victory: Boolean(b.victory), date: new Date(now).toISOString() };
+      const today = new Date(now).toISOString().slice(0, 10);
+      const entry = { id: makeToken(), name: cleanName(b.name), score, level, charId: String(b.charId || "default").slice(0, 16), device: cleanDev(b.device), diff: b.diff === "hard" ? "hard" : "normal", victory: Boolean(b.victory), daily: Boolean(b.daily), date: new Date(now).toISOString() };
       this.leaderboard.push(entry);
       this.leaderboard.sort((a, b2) => b2.score - a.score || b2.level - a.level);
       if (this.leaderboard.length > MAX_LB) this.leaderboard.length = MAX_LB;
+      if (entry.daily && (!this.dailyCrown || this.dailyCrown.date !== today || entry.score > this.dailyCrown.score)) {
+        this.dailyCrown = { name: entry.name, score: entry.score, level: entry.level, date: today };
+      }
       if (entry.victory && entry.level >= 15) this.windEvent = { id: entry.id, by: entry.name, level: entry.level, at: now };
       await this.save(true); this.broadcastLobby(true);
       const rank = this.leaderboard.findIndex((e) => e.id === entry.id) + 1;
-      return json({ ok: true, rank: rank || null, entry, leaderboard: this.leaderboard });
+      const dailyCrown = (this.dailyCrown && this.dailyCrown.date === today) ? this.dailyCrown : null;
+      return json({ ok: true, rank: rank || null, entry, dailyCrown, leaderboard: this.leaderboard });
     }
 
     return json({ error: "Not found" }, 404);

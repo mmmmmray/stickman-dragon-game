@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 
-const CHARS = { default: '🏃 Stickman', tank: '🛡️ Ironhide', tanky: '🛡️ Ironhide', speed: '⚡ Dash Runner', speedster: '⚡ Dash Runner', glass: '💥 Glass Cannon' };
+const CHARS = { default: '🏃 Stickman', tank: '🛡️ Ironhide', tanky: '🛡️ Ironhide', speed: '⚡ Dash Runner', speedster: '⚡ Dash Runner', glass: '💥 Glass Cannon', dragonkin: '🐉 Dragon-Kin' };
 const VCOLS = { ruby: '#ff425a', cobalt: '#49b6ff', emerald: '#45f59c' };
 const IS_LOCAL = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
 const IS_ONLINE = (location.protocol === 'http:' || location.protocol === 'https:') &&
@@ -11,6 +11,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const lerp = (a, b, t) => a + (b - a) * t;
 const devBadge = (d) => d === 'mobile' ? '<span class="dev-pill mob">📱 Mobile</span>' : '<span class="dev-pill pc">💻 PC</span>';
+const crownTag = (name) => (O.lobby && O.lobby.dailyCrown && name && O.lobby.dailyCrown.name.toLowerCase() === String(name).toLowerCase()) ? ' <span title="Today\'s Daily Challenge #1 Champion!">👑</span>' : '';
 const fmtCd = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${s % 60 < 10 ? '0' : ''}${s % 60}`; };
 
 function detectDevice() {
@@ -114,7 +115,7 @@ function renderWaitlistGate() {
     const hp = Math.max(0, Math.min(100, Math.round(((p.hp || 0) / Math.max(1, p.maxHp || 100)) * 100)));
     const dp = Math.max(0, Math.min(100, Math.round(((p.dragonHp || 0) / Math.max(1, p.dragonMax || 1)) * 100)));
     const st = p.state === 'playing' ? (p.anomaly ? `⚡ ${esc(p.anomaly)}` : '⚔️ Fighting') : (p.state === 'upgrade' ? '🧰 Relic Pick' : '🔥 Lobby');
-    return `<div class="live-card ${O.sessionId && p.id === O.sessionId ? 'me' : ''}"><div class="lc-top"><span class="lc-name">${esc(p.name)}</span>${devBadge(p.device)}</div><div class="lc-meta"><span>${CHARS[p.charId] || CHARS.default}</span><span>Lvl <b>${p.level || 1}</b></span><span>Score <b>${(p.score || 0).toLocaleString()}</b></span></div><div class="lc-bars"><div class="lc-bar hp"><i style="width:${hp}%"></i><span>HP ${hp}%</span></div><div class="lc-bar drg"><i style="width:${dp}%"></i><span>🐉 ${dp}%</span></div></div><div class="lc-foot"><span class="lc-state">${st}</span><button class="lc-watch-btn" data-watch-id="${esc(p.id)}">👁 Watch Live</button></div></div>`;
+    return `<div class="live-card ${O.sessionId && p.id === O.sessionId ? 'me' : ''}"><div class="lc-top"><span class="lc-name">${esc(p.name)}${crownTag(p.name)}</span>${devBadge(p.device)}</div><div class="lc-meta"><span>${CHARS[p.charId] || CHARS.default}</span><span>Lvl <b>${p.level || 1}</b></span><span>Score <b>${(p.score || 0).toLocaleString()}</b></span></div><div class="lc-bars"><div class="lc-bar hp"><i style="width:${hp}%"></i><span>HP ${hp}%</span></div><div class="lc-bar drg"><i style="width:${dp}%"></i><span>🐉 ${dp}%</span></div></div><div class="lc-foot"><span class="lc-state">${st}</span><button class="lc-watch-btn" data-watch-id="${esc(p.id)}">👁 Watch Live</button></div></div>`;
   }).join('');
   grid.querySelectorAll('[data-watch-id]').forEach((b) => b.addEventListener('click', () => openSpectator(b.dataset.watchId)));
 }
@@ -122,7 +123,7 @@ function renderWaitlistGate() {
 function openLeaderboard() {
   O.lbOpen = true; syncLock(); $('lb-overlay')?.classList.add('on'); renderLeaderboard();
   if (O.online) api('/api/leaderboard?device=' + encodeURIComponent(O.lbFilter)).then((r) => {
-    if (r.ok && Array.isArray(r.data.leaderboard)) { if (O.lbFilter === 'all') O.lobby.leaderboard = r.data.leaderboard; renderLeaderboard(r.data.leaderboard); }
+    if (r.ok && Array.isArray(r.data.leaderboard)) { if (O.lbFilter === 'all') O.lobby.leaderboard = r.data.leaderboard; if (r.data.dailyCrown !== undefined) O.lobby.dailyCrown = r.data.dailyCrown; renderLeaderboard(r.data.leaderboard); }
   }).catch(() => {});
 }
 function closeLeaderboard() { O.lbOpen = false; syncLock(); $('lb-overlay')?.classList.remove('on'); }
@@ -133,12 +134,12 @@ function renderLeaderboard(override) {
   if (!override && (O.lbFilter === 'pc' || O.lbFilter === 'mobile')) rows = rows.filter((r) => r.device === O.lbFilter);
   body.innerHTML = !rows.length
     ? `<tr><td colspan="6" class="lb-empty">No scores yet${O.lbFilter !== 'all' ? ` for ${O.lbFilter.toUpperCase()}` : ''}. Finish a run to claim #1!</td></tr>`
-    : rows.slice(0, 25).map((r, i) => `<tr class="${r.name && O.name && r.name.toLowerCase() === O.name.toLowerCase() ? 'mine' : ''}"><td class="lb-rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : '#' + (i + 1)}</td><td class="lb-nm">${esc(r.name)}${r.diff === 'hard' ? ' 💀' : ''}</td><td>${devBadge(r.device)}</td><td class="lb-sc">${Math.round(r.score || 0).toLocaleString()}</td><td>Lvl ${r.level || 1}${r.victory ? ' 🏆' : ''}</td><td class="lb-hero">${CHARS[r.charId] || CHARS.default}</td></tr>`).join('');
+    : rows.slice(0, 25).map((r, i) => `<tr class="${r.name && O.name && r.name.toLowerCase() === O.name.toLowerCase() ? 'mine' : ''}"><td class="lb-rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : '#' + (i + 1)}</td><td class="lb-nm">${esc(r.name)}${crownTag(r.name)}${r.daily ? ' 📅' : ''}${r.diff === 'hard' ? ' 💀' : ''}</td><td>${devBadge(r.device)}</td><td class="lb-sc">${Math.round(r.score || 0).toLocaleString()}</td><td>Lvl ${r.level || 1}${r.victory ? ' 🏆' : ''}</td><td class="lb-hero">${CHARS[r.charId] || CHARS.default}</td></tr>`).join('');
 }
 
 async function submitScore(d) {
   if (!d || !Number.isFinite(d.score)) return;
-  const entry = { sessionId: O.sessionId, name: O.name, score: Math.round(d.score), level: d.level || 1, charId: d.charId || 'default', device: O.device, diff: d.diff || 'normal', victory: Boolean(d.victory) };
+  const entry = { sessionId: O.sessionId, name: O.name, score: Math.round(d.score), level: d.level || 1, charId: d.charId || 'default', device: O.device, diff: d.diff || 'normal', victory: Boolean(d.victory), daily: Boolean(d.daily) };
   const el = $(d.victory ? 'win-lb-rank' : 'over-lb-rank');
   if (!O.online) {
     O.lobby.leaderboard.push({ ...entry, id: 'l_' + Date.now() });
@@ -150,6 +151,7 @@ async function submitScore(d) {
     const r = await api('/api/leaderboard', 'POST', entry);
     if (r.ok && r.data.ok) {
       if (Array.isArray(r.data.leaderboard)) O.lobby.leaderboard = r.data.leaderboard;
+      if (r.data.dailyCrown !== undefined) O.lobby.dailyCrown = r.data.dailyCrown;
       if (el) el.textContent = r.data.rank ? `🏆 Global Rank #${r.data.rank} (${O.device === 'mobile' ? '📱 Mobile' : '💻 PC'})!` : `🏆 Submitted ${entry.score.toLocaleString()}!`;
     }
   } catch (_) {}

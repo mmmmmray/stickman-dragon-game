@@ -2,4 +2,5 @@ wrangler.toml
 .assetsignore
 worker.js
 tests/
+baku_scripts/
 .git/

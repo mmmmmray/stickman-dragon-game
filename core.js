@@ -3531,6 +3531,42 @@ function buildSprites() {
 }
 buildSprites();
 
+// Pre-rendered 3D Blender 5.3 Cycles PBR sprites (built via Baku) — async non-blocking with instant Canvas fallback
+const SPR3D = {
+  ready: 0, total: 0,
+  head: [null, null, null], headFp: [null, null, null],
+  segPal: [[null, null], [null, null], [null, null]],
+  segSpinePal: [[null, null], [null, null], [null, null]],
+  chest: null, vault: {}, altar: null, sanctuary: null, hero: null, heroDK: null,
+};
+function imgOk(im) { return !!(im && im.complete && im.naturalWidth > 0); }
+function loadBaku3DAssets() {
+  const V = '?v=20261219';
+  const load = (path, assign) => {
+    SPR3D.total++;
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => { SPR3D.ready++; assign(im); };
+    im.src = 'assets/' + path + V;
+  };
+  load('chest_wood.png', (im) => { SPR3D.chest = im; });
+  for (const k of KEY_COLOR_IDS) load(`vault_${k}.png`, (im) => { SPR3D.vault[k] = im; });
+  load('cursed_altar.png', (im) => { SPR3D.altar = im; });
+  load('wizard_sanctuary.png', (im) => { SPR3D.sanctuary = im; });
+  load('hero_default.png', (im) => { SPR3D.hero = im; });
+  load('hero_dragonkin.png', (im) => { SPR3D.heroDK = im; });
+  for (let p = 0; p < 3; p++) {
+    load(`dragon_head_${p}.png`, (im) => { SPR3D.head[p] = im; });
+    load(`dragon_head_fp_${p}.png`, (im) => { SPR3D.headFp[p] = im; });
+    for (let c = 0; c < 2; c++) {
+      load(`seg_p${p}_c${c}_s0.png`, (im) => { SPR3D.segPal[p][c] = im; });
+      load(`seg_p${p}_c${c}_s1.png`, (im) => { SPR3D.segSpinePal[p][c] = im; });
+    }
+  }
+  G.spr3d = SPR3D;
+}
+loadBaku3DAssets();
+
 function buildBgCache() {
   const w = Math.max(1, cw), h = Math.max(1, ch);
   SPR.bg = makeCanvas(w, h, (g) => {
@@ -3696,9 +3732,16 @@ function drawSegment(sg, D) {
 
   const cy = sy - z - r * 0.62;
   const pal = (D && D.paletteIdx) || 0;
-  const img = (sg.i % 2 === 1 && r > 13) ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col];
-  const sc = r / 28;
-  ctx.drawImage(img, sx - 38 * sc, cy - 46 * sc, 76 * sc, 84 * sc);
+  const spined = sg.i % 2 === 1 && r > 13;
+  const img3d = spined ? SPR3D.segSpinePal[pal][sg.col] : SPR3D.segPal[pal][sg.col];
+  if (imgOk(img3d)) {
+    const sz = r * 2.75;
+    ctx.drawImage(img3d, sx - sz * 0.5, cy - sz * 0.56, sz, sz);
+  } else {
+    const img = spined ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col];
+    const sc = r / 28;
+    ctx.drawImage(img, sx - 38 * sc, cy - 46 * sc, 76 * sc, 84 * sc);
+  }
 
   if (sg.flash > 0 && segFlashDrawn < 10) {
     segFlashDrawn++;
@@ -3717,13 +3760,30 @@ function drawSegment(sg, D) {
 
 function drawHead(sg, D) {
   const z = sg.z || 0, sx = sg.x + SKX * sg.y, sy = SKY * sg.y;
-  if (!inView(sx, sy - z * 0.5, 75 + z)) return;
-  const hf = clamp(z / 120, 0, 1), cy = sy - z - 18, th = D.theme || LEVEL_THEMES[0], dk = th.headDark;
-  drawShadow(sx, sy, 32 * (1 - hf * 0.4), 15 * (1 - hf * 0.4), 0.36 - hf * 0.18);
+  if (!inView(sx, sy - z * 0.5, 84 + z)) return;
+  const hf = clamp(z / 120, 0, 1), cy = sy - z - 18, pal = (D && D.paletteIdx) || 0, th = D.theme || LEVEL_THEMES[0], dk = th.headDark;
+  drawShadow(sx, sy, 34 * (1 - hf * 0.4), 16 * (1 - hf * 0.4), 0.38 - hf * 0.18);
   ctx.save(); ctx.translate(sx, cy);
   const a = D.ang; ctx.rotate(a); if (Math.cos(a) < 0) ctx.scale(1, -1);
   ctx.scale(1.04, 0.94);
   if (D.roarT > 0 || D.chargeT > 0) ctx.translate(Math.sin(G.time * 42) * 1.4, 0);
+  const head3d = SPR3D.head[pal];
+  if (imgOk(head3d)) {
+    const hs = 98;
+    ctx.drawImage(head3d, -hs * 0.5, -hs * 0.5, hs, hs);
+    if (D.chargeT > 0 || D.roarT > 0 || D.flight.mode === 'dive') {
+      ctx.fillStyle = `rgba(255,215,65,${0.55 + 0.45 * Math.sin(G.time * 25)})`;
+      ell(28, 0, 12, 7.5); ctx.fill();
+    }
+    if (sg.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(0.8, sg.flash * 7)})`; ell(0, 0, 30, 24); ctx.fill(); }
+    ctx.restore();
+    if (D.flight.mode === 'recover') {
+      ctx.fillStyle = '#ffe566';
+      for (let k = 0; k < 3; k++) { const sa = G.time * 5 + (k * TAU) / 3; ctx.fillRect(sx + Math.cos(sa) * 20 - 3, cy - 28 + Math.sin(sa) * 7 - 3, 6, 6); }
+    }
+    hpBar(sx, cy - 38, 46, sg.hp / sg.max, '#ff5a3a');
+    return;
+  }
   const clawOff = D.flight.mode !== 'ground' ? -5 : 10;
   for (const sgn of [-1, 1]) {
     ctx.fillStyle = '#ffc61a'; ctx.strokeStyle = '#7a4500'; ctx.lineWidth = 1; ell(clawOff, sgn * 24, 10.5, 5.5); ctx.fill(); ctx.stroke();
@@ -3790,9 +3850,15 @@ function drawChest(c) {
   ctx.globalAlpha = gl;
   ctx.drawImage(c.locked ? (SPR[kc.glow] || SPR.glowRuby) : SPR.glowGold, sx - (c.locked ? 48 : 44), sy - (c.locked ? 60 : 58), c.locked ? 96 : 88, c.locked ? 96 : 88);
   ctx.globalAlpha = 1;
-  const img = c.locked ? (SPR.metalChest[c.keyColor] || SPR.metalChest.ruby) : SPR.chest;
-  const iw = c.locked ? 76 : 72, ih = c.locked ? 72 : 68, ox = c.locked ? 38 : 36, oy = c.locked ? 65 : 62;
-  if (sc === 1) ctx.drawImage(img, sx - ox, sy - oy); else ctx.drawImage(img, sx - ox * sc, sy - oy * sc, iw * sc, ih * sc);
+  const img3d = c.locked ? (SPR3D.vault[c.keyColor] || SPR3D.vault.ruby) : SPR3D.chest;
+  if (imgOk(img3d)) {
+    const sz = (c.locked ? 76 : 68) * sc;
+    ctx.drawImage(img3d, sx - sz * 0.5, sy - sz * 0.78, sz, sz);
+  } else {
+    const img = c.locked ? (SPR.metalChest[c.keyColor] || SPR.metalChest.ruby) : SPR.chest;
+    const iw = c.locked ? 76 : 72, ih = c.locked ? 72 : 68, ox = c.locked ? 38 : 36, oy = c.locked ? 65 : 62;
+    if (sc === 1) ctx.drawImage(img, sx - ox, sy - oy); else ctx.drawImage(img, sx - ox * sc, sy - oy * sc, iw * sc, ih * sc);
+  }
   if (c.flash > 0) { const fw = c.locked ? 24 : 22, fh = c.locked ? 42 : 40; ctx.fillStyle = c.locked ? `rgba(220,240,255,${Math.min(0.82, c.flash * 6)})` : `rgba(255,255,255,${Math.min(0.82, c.flash * 8)})`; ctx.fillRect(sx - fw, sy - fh, fw * 2, fh); }
   const a = G.time * (c.locked ? 2.8 : 2.4) + c.phase, sp = c.locked ? 26 : 24, ps = c.locked ? 3 : 2.5;
   ctx.fillStyle = c.locked ? kc.hi : '#fff5b8';
@@ -3869,11 +3935,19 @@ function drawPlayer(P) {
     ctx.moveTo(sx + 4, sy - 20 - bob); ctx.lineTo(sx + wingSpan, sy - 32 - bob + flap); ctx.lineTo(sx + wingSpan * 0.72, sy - 11 - bob); ctx.closePath(); ctx.fill();
   }
   if (ay < -0.2) drawGun();
-  ctx.drawImage(SPR.pBody, sx - 14, sy - 30 - bob); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5 - bob);
-  if (isDK) {
-    ctx.fillStyle = '#ffe46b'; ctx.strokeStyle = '#7a3a00'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.moveTo(sx - 5, sy - 35 - bob); ctx.lineTo(sx - 11, sy - 46 - bob); ctx.lineTo(sx - 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(sx + 5, sy - 35 - bob); ctx.lineTo(sx + 11, sy - 46 - bob); ctx.lineTo(sx + 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+  const hImg = isDK ? SPR3D.heroDK : SPR3D.hero;
+  if (imgOk(hImg)) {
+    const hs = isDK ? 54 : 44;
+    ctx.drawImage(hImg, sx - hs * 0.5, sy - hs * 0.94 - bob, hs, hs);
+  } else {
+    ctx.drawImage(SPR.pBody, sx - 14, sy - 30 - bob); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5 - bob);
+    if (isDK) {
+      ctx.fillStyle = '#ffe46b'; ctx.strokeStyle = '#7a3a00'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(sx - 5, sy - 35 - bob); ctx.lineTo(sx - 11, sy - 46 - bob); ctx.lineTo(sx - 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx + 5, sy - 35 - bob); ctx.lineTo(sx + 11, sy - 46 - bob); ctx.lineTo(sx + 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = ascT >= 6 ? '#fff49c' : ascT >= 4 ? '#e8a8ff' : '#fff'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 26.5 - bob + ay * 1.5, 2.5, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = ascT >= 5 ? '#ff2a9d' : '#0e1726'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 3, sy - 26.5 - bob + ay * 2, 1.35, 0, TAU); ctx.fill(); }
   }
   if (ascT >= 2) {
     // Crown / Halo / Horns scaling with Ascension Tier 2 -> 6
@@ -3888,8 +3962,6 @@ function drawPlayer(P) {
       ctx.stroke();
     }
   }
-  ctx.fillStyle = ascT >= 6 ? '#fff49c' : ascT >= 4 ? '#e8a8ff' : '#fff'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 26.5 - bob + ay * 1.5, 2.5, 0, TAU); ctx.fill(); }
-  ctx.fillStyle = ascT >= 5 ? '#ff2a9d' : '#0e1726'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 3, sy - 26.5 - bob + ay * 2, 1.35, 0, TAU); ctx.fill(); }
   if (ay >= -0.2) drawGun();
   ctx.globalAlpha = 1;
   if (P.poisonT > 0) { ctx.strokeStyle = '#7cff3a'; ctx.lineWidth = 2.6; ell(sx, sy - 16, 21, 25); ctx.stroke(); }
@@ -4096,24 +4168,25 @@ function drawSecretIsland(M) {
   const isl = M && M.secretIsland; if (!isl) return;
   const sx = isl.x + SKX * isl.y, sy = SKY * isl.y;
   if (!inView(sx, sy, isl.r + 90)) return;
-  const r = isl.r, pulse = 0.65 + 0.35 * Math.sin(G.time * 3.2);
+  const r = isl.r, pulse = 0.65 + 0.35 * Math.sin(G.time * 3.2), bob = Math.sin(G.time * 4) * 3;
   ctx.fillStyle = '#2d1c42'; ell(sx, sy + 18, r * 0.96, r * SKY * 0.96); ctx.fill();
   ctx.fillStyle = '#4c3468'; ell(sx, sy, r, r * SKY); ctx.fill();
   ctx.strokeStyle = `rgba(210,155,255,${0.55 + pulse * 0.35})`; ctx.lineWidth = 3; ell(sx, sy, r - 4, (r - 4) * SKY); ctx.stroke();
   ctx.strokeStyle = 'rgba(255,224,115,0.48)'; ctx.lineWidth = 1.6; ell(sx, sy, r * 0.62, r * 0.62 * SKY); ctx.stroke();
   ctx.drawImage(SPR.glowPurple, sx - 76, sy - 76, 152, 152);
+  if (imgOk(SPR3D.sanctuary)) ctx.drawImage(SPR3D.sanctuary, sx - 58, sy - 86 + bob, 116, 116);
   // 3 Arcane Chests arrayed around the sanctuary
+  const cImg = imgOk(SPR3D.chest) ? SPR3D.chest : SPR.chest;
   for (const off of [[-46, 14], [0, 26], [46, 14]]) {
     const cx = sx + off[0], cy = sy + off[1];
     ctx.drawImage(SPR.glowGold, cx - 26, cy - 38, 52, 52);
-    ctx.drawImage(SPR.chest, cx - 22, cy - 42, 44, 42);
+    ctx.drawImage(cImg, cx - 24, cy - 42, 48, 48);
   }
   // Mysterious Wizard greeting the rider
-  const bob = Math.sin(G.time * 4) * 3;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '30px system-ui,sans-serif';
-  ctx.fillText('🧙‍♂️', sx, sy - 24 + bob);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '26px system-ui,sans-serif';
+  ctx.fillText('🧙‍♂️', sx, sy - 20 + bob);
   ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#f3d5ff';
-  ctx.fillText(isl.visited ? '✨ NORTH SANCTUARY' : '🧙‍♂️ SECRET NORTH ISLAND (LAND HERE!)', sx, sy - 54 + bob);
+  ctx.fillText(isl.visited ? '✨ NORTH SANCTUARY' : '🧙‍♂️ SECRET NORTH ISLAND (LAND HERE!)', sx, sy - 66 + bob);
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -4180,7 +4253,8 @@ function drawMirrorArmy() {
     const sx = (P.x + ox) + SKX * (P.y + oy), sy = SKY * (P.y + oy) - (P.z || 0);
     if (!inView(sx, sy, 48)) continue;
     ctx.drawImage(SPR.glowCyan, sx - 20, sy - 34, 40, 40);
-    ctx.drawImage(SPR.pBody, sx - 14, sy - 30); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5);
+    if (imgOk(SPR3D.hero)) ctx.drawImage(SPR3D.hero, sx - 22, sy - 41, 44, 44);
+    else { ctx.drawImage(SPR.pBody, sx - 14, sy - 30); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5); }
   }
   ctx.restore();
 }
@@ -4189,14 +4263,19 @@ function drawAltar() {
   const al = G.altar; if (!al || al.used) return;
   const sx = al.x + SKX * al.y, sy = SKY * al.y; if (!inView(sx, sy, 68)) return;
   const pulse = 0.72 + 0.28 * Math.sin(G.time * 5 + (al.phase || 0)), bob = Math.sin(G.time * 4) * 3;
-  drawShadow(sx, sy, 22, 10, 0.38);
-  ctx.globalAlpha = 0.65 * pulse; ctx.drawImage(SPR.glowRuby, sx - 44, sy - 54, 88, 88); ctx.globalAlpha = 1;
-  ctx.fillStyle = '#380914'; ctx.strokeStyle = '#ff3868'; ctx.lineWidth = 2.2;
-  ell(sx, sy - 2, 22, 11); ctx.fill(); ctx.stroke();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '24px system-ui,sans-serif';
-  ctx.fillText('🩸', sx, sy - 22 + bob);
+  drawShadow(sx, sy, 24, 11, 0.38);
+  ctx.globalAlpha = 0.65 * pulse; ctx.drawImage(SPR.glowRuby, sx - 48, sy - 58, 96, 96); ctx.globalAlpha = 1;
+  if (imgOk(SPR3D.altar)) {
+    ctx.drawImage(SPR3D.altar, sx - 38, sy - 64 + bob * 0.5, 76, 76);
+  } else {
+    ctx.fillStyle = '#380914'; ctx.strokeStyle = '#ff3868'; ctx.lineWidth = 2.2;
+    ell(sx, sy - 2, 22, 11); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '24px system-ui,sans-serif';
+    ctx.fillText('🩸', sx, sy - 22 + bob);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 10px system-ui,sans-serif'; ctx.fillStyle = '#ff9bb4';
-  ctx.fillText('🩸 CURSED ALTAR', sx, sy - 42 + bob);
+  ctx.fillText('🩸 CURSED ALTAR', sx, sy - 54 + bob * 0.5);
   ctx.textBaseline = 'alphabetic';
 }
 
@@ -4355,12 +4434,22 @@ function clipPolyNear(pts, near) {
 }
 
 function drawFPHead(sx, sy, sc, D, sg) {
-  const th = D.theme || LEVEL_THEMES[0], r = 28 * sc; if (r < 3) return;
+  const th = D.theme || LEVEL_THEMES[0], pal = (D && D.paletteIdx) || 0, r = 28 * sc; if (r < 3) return;
   ctx.save(); ctx.translate(sx, sy);
   if (D.flight && D.flight.wingOpen > 0.05) {
     const fl = Math.sin(D.flight.flapPhase) * 0.35, span = r * (3.1 + fl * 0.6) * D.flight.wingOpen;
     ctx.fillStyle = th.wing || '#cc2214'; ctx.strokeStyle = '#2e0506'; ctx.lineWidth = Math.max(1.2, 2 * sc);
     for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sgn * r * 0.6, -r * 0.1); ctx.quadraticCurveTo(sgn * span * 0.55, -r * (1.2 + fl), sgn * span, -r * (0.4 + fl * 1.1)); ctx.quadraticCurveTo(sgn * span * 0.65, r * 0.35, sgn * r * 0.65, r * 0.35); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
+  const fp3d = SPR3D.headFp[pal];
+  if (imgOk(fp3d)) {
+    const sz = r * 3.45;
+    ctx.drawImage(fp3d, -sz * 0.5, -sz * 0.56, sz, sz);
+    if (D.chargeT > 0 || D.roarT > 0 || D.flight.mode === 'dive') { ctx.fillStyle = `rgba(255,210,60,${0.65 + 0.35 * Math.sin(G.time * 24)})`; ell(0, r * 0.42, r * 0.42, r * 0.24); ctx.fill(); }
+    if (sg.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(0.85, sg.flash * 8)})`; ell(0, 0, r * 1.1, r * 0.96); ctx.fill(); }
+    ctx.restore();
+    if (sg.hp < sg.max && r > 8) hpBar(sx, sy - r * 1.25, Math.min(72, Math.max(26, r * 1.6)), sg.hp / sg.max, '#ff5a3a');
+    return;
   }
   ctx.fillStyle = '#f5dfb0'; ctx.strokeStyle = '#5c3c12'; ctx.lineWidth = Math.max(1, 1.4 * sc);
   for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sgn * r * 0.55, -r * 0.52); ctx.quadraticCurveTo(sgn * r * 1.25, -r * 1.1, sgn * r * 1.38, -r * 1.55); ctx.quadraticCurveTo(sgn * r * 0.85, -r * 1.05, sgn * r * 0.25, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke(); }
@@ -4517,11 +4606,12 @@ function renderFirstPerson(ox, oy) {
       ctx.fillStyle = '#fff59d'; ctx.beginPath(); ctx.arc(o.sx - r * 0.3, o.sy - r * 0.15, Math.max(1.5, r * 0.18), 0, TAU); ctx.arc(o.sx + r * 0.3, o.sy - r * 0.15, Math.max(1.5, r * 0.18), 0, TAU); ctx.fill();
       if (m.hp < m.max && sc > 0.2) hpBar(o.sx, o.sy - r - 8, Math.min(48, 28 * sc), m.hp / m.max, '#ff7840');
     } else if (o.kind === 'chest') {
-      const c = o.ref, w = (c.locked ? 44 : 40) * sc, h = (c.locked ? 42 : 38) * sc;
+      const c = o.ref, w = (c.locked ? 48 : 44) * sc, h = (c.locked ? 48 : 44) * sc;
       if (c.locked) {
         const kc = KEY_COLORS[c.keyColor] || KEY_COLORS.ruby, hasKey = P.keys && (P.keys[c.keyColor] || 0) > 0;
         ctx.globalAlpha = hasKey ? 0.85 : 0.52; ctx.drawImage(SPR[kc.glow] || SPR.glowRuby, o.sx - w * 0.78, o.sy - h * 1.12, w * 1.56, w * 1.56); ctx.globalAlpha = 1;
-        ctx.drawImage(SPR.metalChest[c.keyColor] || SPR.metalChest.ruby, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
+        const v3d = SPR3D.vault[c.keyColor] || SPR3D.vault.ruby;
+        ctx.drawImage(imgOk(v3d) ? v3d : (SPR.metalChest[c.keyColor] || SPR.metalChest.ruby), o.sx - w * 0.5, o.sy - h * 0.9, w, h);
         if (sc > 0.25) {
           const titan = G.fx && G.fx.titanT > 0; ctx.textAlign = 'center'; ctx.font = `900 ${clamp(Math.round(11 * sc * 0.65), 10, 15)}px system-ui,sans-serif`;
           ctx.fillStyle = hasKey ? '#fff4a8' : (titan ? '#ffe078' : kc.hi);
@@ -4530,7 +4620,7 @@ function renderFirstPerson(ox, oy) {
         if (c.hp < c.max && sc > 0.2) hpBar(o.sx, o.sy - h * 1.08, Math.min(72, 40 * sc), c.hp / c.max, kc.col);
       } else {
         ctx.globalAlpha = 0.5; ctx.drawImage(SPR.glowGold, o.sx - w * 0.72, o.sy - h * 1.05, w * 1.44, w * 1.44); ctx.globalAlpha = 1;
-        ctx.drawImage(SPR.chest, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
+        ctx.drawImage(imgOk(SPR3D.chest) ? SPR3D.chest : SPR.chest, o.sx - w * 0.5, o.sy - h * 0.9, w, h);
         if (c.hp < c.max && sc > 0.2) hpBar(o.sx, o.sy - h, Math.min(64, 34 * sc), c.hp / c.max, '#ffd23a');
       }
     } else if (o.kind === 'pickup') {
@@ -4538,8 +4628,10 @@ function renderFirstPerson(ox, oy) {
       const sz = clamp(52 * sc, 20, 128);
       ctx.drawImage(sp, o.sx - sz * 0.5, o.sy - sz * 0.5, sz, sz);
     } else if (o.kind === 'seg') {
-      const sg = o.ref, img = (sg.i % 2 === 1 && sg.dr > 13) ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col], sScale = (sg.dr / 28) * sc * 0.95, iw = 76 * sScale, ih = 84 * sScale;
-      ctx.drawImage(img, o.sx - iw * 0.5, o.sy - ih * 0.55, iw, ih);
+      const sg = o.ref, spined = sg.i % 2 === 1 && sg.dr > 13, img3d = spined ? SPR3D.segSpinePal[pal][sg.col] : SPR3D.segPal[pal][sg.col];
+      const sScale = (sg.dr / 28) * sc * 0.95;
+      const iw = imgOk(img3d) ? 80 * sScale : 76 * sScale, ih = imgOk(img3d) ? 80 * sScale : 84 * sScale;
+      ctx.drawImage(imgOk(img3d) ? img3d : (spined ? SPR.segSpinePal[pal][sg.col] : SPR.segPal[pal][sg.col]), o.sx - iw * 0.5, o.sy - ih * 0.55, iw, ih);
       if (sg.flash > 0 && fpSegFlashes < 10) { fpSegFlashes++; ctx.fillStyle = sg.flash > 0.055 ? 'rgba(255,252,220,0.62)' : 'rgba(255,240,180,0.34)'; ctx.fillRect(o.sx - iw * 0.28, o.sy - ih * 0.25, iw * 0.56, ih * 0.5); }
       if (sg.hp < sg.max && sc > 0.22 && fpSegBars < 6) { fpSegBars++; hpBar(o.sx, o.sy - ih * 0.58, Math.min(54, 28 * sc), sg.hp / sg.max, sg.hp / sg.max > 0.35 ? '#6bff6b' : '#ff6a4a'); }
     } else if (o.kind === 'head') drawFPHead(o.sx, o.sy, sc * 0.95, D, o.ref);

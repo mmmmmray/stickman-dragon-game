@@ -3160,6 +3160,35 @@ function applyUpgrade(up) {
   sanitizeStats(st); if (st.shieldMax > oldS) P.shield += st.shieldMax - oldS;
   P.hp = Math.min(P.hp, st.maxHp); G.picks[up.id] = (G.picks[up.id] || 0) + 1; checkSynergies(); renderUpgradeChips();
 }
+function drawSingleUpgrade(mode) {
+  const ups = getUpgrades(), isMilestone = mode === 3, isVault = mode === 2, ascAvail = G.level >= 15 && getAscUpgrades(G.level).length >= 2;
+  if (isMilestone && ascAvail) {
+    const maxTier = Math.min(6, Math.floor(G.level / 15)), top = shuf(getAscUpgrades(G.level).filter((u) => u.ascTier === maxTier), Math.random);
+    return top[0] || drawAscCard(true);
+  }
+  if (ascAvail && (isVault || Math.random() < 0.72)) return drawAscCard(isVault);
+  return ups[drawCard(isVault)];
+}
+function claimPendingUpgrade() {
+  while (G.pending > 0 && G.state === 'playing') {
+    const mode = G.pendingQueue.length ? G.pendingQueue.shift() : 1, mult = mode === 2 ? 2 : 1;
+    const up = drawSingleUpgrade(mode);
+    if (!up) { G.pending = Math.max(0, G.pending - 1); continue; }
+    for (let k = 0; k < mult; k++) applyUpgrade(up);
+    let bonusUp = null;
+    if (G.asc && G.asc.forbFateDice) {
+      bonusUp = drawSingleUpgrade(mode);
+      if (bonusUp) for (let k = 0; k < mult; k++) applyUpgrade(bonusUp);
+    }
+    G.pending = Math.max(0, G.pending - 1);
+    G.lastClaimed = { id: up.id, name: up.name, tier: up.tier || 'common', ascTier: up.ascTier || 0, mode, mult, bonusId: bonusUp ? bonusUp.id : null };
+    sfx('pick');
+    const prefix = mult > 1 ? '2× ' : '';
+    addText(G.player.x, G.player.y - 40, prefix + up.emoji + ' ' + up.name + (bonusUp ? ` + 🎲 ${bonusUp.emoji}` : ''), up.ascTier ? '#ffe878' : (up.tier === 'mythic' ? '#f3b8ff' : '#ffe066'), mult > 1 ? 18 : 16);
+    banner(`${prefix}${up.emoji} ${up.name} — ${up.desc}${bonusUp ? ` (+🎲 ${bonusUp.emoji} ${bonusUp.name})` : ''}`, 2.1);
+  }
+  updateHUD(true);
+}
 function pickUpgrade(i) {
   if (G.state !== 'upgrade' || !G.offers || performance.now() - G.modalT < 350) return;
   const offers = G.offerObjs || [];
@@ -3402,7 +3431,7 @@ function update(dt) {
   if ((G.pickupTimer -= dt) <= 0) { spawnMapPickup(); G.pickupTimer = 13; }
   if (G.grace <= 0 && (G.poisonTimer -= dt) <= 0) { spawnPoisonPickup(); G.poisonTimer = 14; }
   stepEffects(dt);
-  if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active || fx.riderT > 0))) showUpgrade();
+  if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active || fx.riderT > 0))) claimPendingUpgrade();
   updateHUD();
 }
 function swapPop(arr, i) { const last = arr.pop(); if (i < arr.length) arr[i] = last; }

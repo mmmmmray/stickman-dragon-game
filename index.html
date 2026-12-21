@@ -40,7 +40,7 @@
   .ibtn { pointer-events: auto; width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--panel-border); background: rgba(24, 10, 6, 0.88); color: #fff; font-size: 16px; cursor: pointer; padding: 0; box-shadow: 0 2px 8px rgba(0,0,0,0.45); }
   .ibtn:hover { border-color: var(--gold); }
   .ibtn:active { transform: scale(0.92); }
-  #upgrades { position: absolute; left: 12px; top: 56px; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; max-width: min(330px, 52vw); }
+  #upgrades { position: absolute; left: 12px; top: 86px; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; max-width: min(330px, 52vw); }
   #upgrades.expanded { flex-wrap: wrap; max-width: min(360px, 72vw); padding: 6px; border-radius: 12px; background: rgba(16, 6, 4, 0.92); border: 1px solid rgba(255, 208, 120, 0.4); }
   .chip { position: relative; background: rgba(24, 10, 6, 0.86); border: 1px solid rgba(255, 208, 120, 0.34); border-radius: 9px; padding: 1px 5px; font-size: 13.5px; line-height: 19px; pointer-events: auto; cursor: default; white-space: nowrap; }
   .chip.tier-rare { border-color: rgba(90, 210, 255, 0.72); background: rgba(12, 26, 46, 0.9); }
@@ -89,7 +89,7 @@
   .btn-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
   .btn-row .btn { margin-top: 4px; }
   .btn.sec { background: linear-gradient(180deg, #523022 0%, #2d140c 100%); color: #ffe3bc; border-color: rgba(255, 200, 120, 0.45); box-shadow: 0 4px 0 #170804, 0 8px 18px rgba(0, 0, 0, 0.5); font-size: clamp(14px, 2.2vw, 18px); padding: 11px 26px; }
-  #banner { position: fixed; left: 50%; top: 12.5%; transform: translateX(-50%); font-size: clamp(18px, 3.2vw, 34px); font-weight: 900; color: #fff2be; text-shadow: 0 3px 0 #7a1800, 0 4px 12px rgba(0,0,0,0.7); pointer-events: none; opacity: 0; transition: opacity 0.2s; text-align: center; white-space: nowrap; z-index: 8; letter-spacing: 0.5px; contain: layout style; }
+  #banner { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); max-width: min(92vw, 700px); font-size: clamp(15px, 2.8vw, 30px); font-weight: 900; color: #fff2be; text-shadow: 0 2px 0 #7a1800, 0 4px 12px rgba(0,0,0,0.8); pointer-events: none; opacity: 0; transition: opacity 0.2s; text-align: center; white-space: normal; line-height: 1.25; padding: 4px 12px; border-radius: 10px; background: rgba(18, 6, 4, 0.58); z-index: 8; letter-spacing: 0.4px; contain: layout style; }
   #banner.on { opacity: 1; }
   #flash { position: fixed; inset: 0; pointer-events: none; z-index: 6; display: none; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(255, 24, 0, 0.75) 100%); opacity: 0; }
   .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; text-align: center; background: radial-gradient(ellipse at center, rgba(35, 10, 4, 0.65), rgba(14, 3, 1, 0.92)); padding: 18px; z-index: 12; }
@@ -137,10 +137,20 @@
   .card .ky { display: inline-block; margin-top: 10px; font-size: 11px; font-weight: 800; color: #ffc182; background: rgba(255,255,255,0.08); padding: 2px 9px; border-radius: 8px; }
   .card .lv { display: block; font-size: 11.5px; font-weight: 800; color: #8ff09a; margin-top: 5px; min-height: 14px; }
   @media (max-width: 700px) {
-    #upgrades { top: 88px; width: 62vw; }
-    #hud-mid { left: 12px; top: 52px; transform: none; width: min(252px, 60vw); text-align: left; }
-    #hud-mid .lbl { justify-content: flex-start; font-size: 10px; }
-    #hud-left { width: min(252px, 60vw); }
+    #hud-left { left: 10px; top: 10px; width: calc(100vw - 176px); max-width: 215px; gap: 4px; }
+    #hud-left .bar { height: 17px; }
+    #hud-left .bar span { font-size: 10px; }
+    #hud-right { right: 8px; top: 10px; gap: 5px; }
+    #hud-right .iconbtn { width: 32px; height: 32px; font-size: 14px; }
+    #hud-right .rec-btn { height: 32px; padding: 0 8px; font-size: 10.5px; }
+    #chestcount { padding: 3px 8px; font-size: 11px; }
+    #hud-mid { left: 10px; top: 74px; transform: none; width: calc(100vw - 134px); max-width: 248px; text-align: left; }
+    #hud-mid .lbl { justify-content: space-between; font-size: 9.5px; letter-spacing: 0.4px; margin-bottom: 2px; gap: 4px; }
+    #hud-mid .bar { height: 16px; }
+    #hud-mid .bar span { font-size: 10px; }
+    #upgrades { left: 10px; top: 114px; width: calc(100vw - 134px); max-width: 248px; }
+    #banner { top: 152px; font-size: clamp(13px, 3.6vw, 19px); max-width: 92vw; }
+    #forage-bar { top: 148px; max-width: 94vw; font-size: 11px; gap: 5px; padding: 5px 10px; }
     .cards { gap: 12px; }
     .card { padding: 14px 10px; }
     #actions { right: 12px; bottom: 14px; gap: 8px; }
@@ -615,10 +625,10 @@
 <div id="online-toast"></div>
 <button id="journal-toast" type="button">🧩 Puzzle Piece Found — Click or Press [B] to View</button>
 
-<script src="upgrades.js?v=20261223"></script>
-<script src="journal.js?v=20261223"></script>
-<script src="meta.js?v=20261223"></script>
-<script src="core.js?v=20261223"></script>
-<script src="online.js?v=20261223"></script>
+<script src="upgrades.js?v=20261224"></script>
+<script src="journal.js?v=20261224"></script>
+<script src="meta.js?v=20261224"></script>
+<script src="core.js?v=20261224"></script>
+<script src="online.js?v=20261224"></script>
 </body>
 </html>

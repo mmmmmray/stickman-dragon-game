@@ -1171,13 +1171,26 @@ function openJournalCodex() {
 }
 
 // ============================================================ DARK SIDE OF THE MAZE + SHADOW MERCHANT + ARCHITECT BOSS
+const DARK_SIDE_TWISTS = [
+  { id: 'dragon_shadow', emoji: '🐉', name: "Dragon's Shadow Overhead", desc: 'Molten embers drip from the Dragon above!' },
+  { id: 'lantern', emoji: '🏮', name: 'Lantern Vision', desc: 'Tight lantern light — touch braziers to brighten!' },
+  { id: 'stalkers', emoji: '👤', name: 'Shadow Stalkers', desc: 'Mirror stalkers patrol the gloom — out-dash them!' },
+  { id: 'obsidian_chests', emoji: '🖤', name: 'Obsidian Shadow Chests', desc: 'High-risk dark chests hold bonus relics!' },
+  { id: 'merchant', emoji: '🧙‍♂️', name: 'The Shadow Merchant', desc: 'Trade HP for a Puzzle Piece, Mythic, or Ingredient!' },
+  { id: 'phantom_walls', emoji: '🟪', name: 'Phasing Phantom Barriers', desc: 'Violet barriers pulse open & closed!' },
+  { id: 'dread', emoji: '💓', name: 'Escalating Dread', desc: 'Darkness closes in — grab Soul Wisps for time!' },
+  { id: 'dark_puzzle', emoji: '🧩', name: 'Dark-Side Puzzle Cache', desc: 'An exclusive Puzzle Piece hides down here!' },
+  { id: 'footprints', emoji: '👣', name: 'Ghostly Footprints', desc: 'Glowing footprints guide you to ingredients!' },
+  { id: 'shadow_fury', emoji: '⚡', name: 'Shadow-Touched Fury', desc: 'Reviving grants 10s of 2× Shadow Fury!' },
+];
+function getDarkSideTwist(lvl) { return DARK_SIDE_TWISTS[(Math.max(1, lvl || 1) - 1) % DARK_SIDE_TWISTS.length]; }
 function renderForageBar() {
   const fb = $('forage-bar'), ds = G.darkSide;
   if (!fb) return;
   if (!ds || !ds.active || !ds.recipe) { fb.classList.remove('on'); return; }
-  const r = ds.recipe;
+  const r = ds.recipe, tw = ds.twist || getDarkSideTwist(G.level);
   const pill = (em, lbl, it) => `<span class="fg-item${it.have >= it.need ? ' done' : ''}">${em} ${lbl}: ${Math.min(it.have, it.need)}/${it.need}</span>`;
-  fb.innerHTML = `<span>🧪 REVIVAL CONCOCTION:</span>${pill('🍄', 'Glowshroom', r.mushroom)}${pill('🌿', 'Shadow Herb', r.plant)}${pill('🦴', 'Animal Part (Aim & Shoot!)', r.part)}`;
+  fb.innerHTML = `<span style="color:#ffe28a;">${tw.emoji} LVL ${G.level}: ${tw.name}</span><span>🧪</span>${pill('🍄', 'Shroom', r.mushroom)}${pill('🌿', 'Herb', r.plant)}${pill('🦴', 'Part', r.part)}`;
   fb.classList.add('on');
 }
 function checkConcoctionReady() {
@@ -1195,9 +1208,10 @@ function enterDarkSide(fromX, fromY) {
   const nn = nearestNode(M, fromX ?? P.x, fromY ?? P.y);
   P.x = nodeX(M, nn); P.y = nodeY(M, nn);
   if (ds.active) { addText(P.x, P.y - 36, '🌑 SHADOW SLIP!', '#c28bff', 15); return; }
-  ds.active = true; ds.merchantUsed = false; ds.t = 0; ds.forage = []; ds.animals = []; ds.drops = [];
+  const tw = getDarkSideTwist(G.level);
+  ds.active = true; ds.twist = tw; ds.merchantUsed = false; ds.t = 0; ds.dread = 0; ds.lanternR = 165;
+  ds.forage = []; ds.animals = []; ds.drops = []; ds.stalkers = []; ds.wisps = []; ds.obsidian = []; ds.darkPuzzle = null;
   ds.recipe = { mushroom: { need: 2, have: 0 }, plant: { need: 2, have: 0 }, part: { need: 2, have: 0 } };
-  // Scatter mushrooms, plants, roaming shadow animals, and the Shadow Merchant across maze nodes
   const nodes = [];
   for (let i = 0; i < M.N; i++) if (i !== nn) nodes.push(i);
   shuf(nodes, Math.random);
@@ -1210,23 +1224,30 @@ function enterDarkSide(fromX, fromY) {
     const pos = pickPos(), sp = species[k % species.length], ang = Math.random() * TAU;
     ds.animals.push({ emoji: sp.emoji, name: sp.name, x: pos.x, y: pos.y, vx: Math.cos(ang) * sp.spd, vy: Math.sin(ang) * sp.spd, spd: sp.spd, hp: sp.hp, maxHp: sp.hp, turnT: 1 + Math.random() * 1.5 });
   }
-  ds.merchant = pickPos();
+  // Level-specific twist spawns
+  ds.merchant = tw.id === 'merchant' ? pickPos() : null;
+  if (tw.id === 'stalkers') for (let k = 0; k < 2; k++) { const pos = pickPos(); ds.stalkers.push({ x: pos.x, y: pos.y, spd: 88 }); }
+  if (tw.id === 'obsidian_chests') for (let k = 0; k < 2; k++) ds.obsidian.push(pickPos());
+  if (tw.id === 'dread') for (let k = 0; k < 4; k++) ds.wisps.push(pickPos());
+  if (tw.id === 'dark_puzzle') ds.darkPuzzle = pickPos();
   renderForageBar();
   burst(P.x, P.y, 12, 26, ['#8c38ff', '#d6a4ff', '#2a0845'], 190, 0.7, 3.4, 200, true);
   addRing(P.x, P.y, 10, 95, 0.5, '165,90,255');
-  addText(P.x, P.y - 40, '🌑 DARK SIDE OF THE MAZE!', '#d6a4ff', 17);
-  banner('🌑 DARK SIDE — Forage 🍄 Mushrooms & 🌿 Herbs, aim & shoot Shadow Animals for 🦴 Parts to brew the Revival Concoction!', 4.0);
+  addText(P.x, P.y - 40, `🌑 ${tw.name.toUpperCase()}!`, '#d6a4ff', 17);
+  banner(`🌑 DARK SIDE (${tw.emoji} ${tw.name}): ${tw.desc}`, 4.0);
   sfx('bridge');
 }
 function exitDarkSide() {
   const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P) return;
-  ds.active = false; ds.forage = []; ds.animals = []; ds.drops = []; ds.merchant = null; ds.recipe = null;
+  const furyBonus = ds.twist && ds.twist.id === 'shadow_fury';
+  ds.active = false; ds.forage = []; ds.animals = []; ds.drops = []; ds.merchant = null; ds.recipe = null; ds.stalkers = []; ds.wisps = []; ds.obsidian = []; ds.darkPuzzle = null;
   renderForageBar();
   P.invul = Math.max(P.invul, 1.8);
+  if (furyBonus) P.furyT = Math.max(P.furyT || 0, 10);
   burst(P.x, P.y, 18, 36, ['#ffe878', '#72ffaa', '#7cf4ff', '#ffffff'], 240, 0.85, 3.6, 210, true);
   addRing(P.x, P.y, 10, 115, 0.55, '114,255,170');
-  addText(P.x, P.y - 42, '🧪 CONCOCTION BREWED! REVIVED!', '#72ffaa', 18);
-  banner('🧪 REVIVAL CONCOCTION COMPLETE! You returned to the Right Side — Dragon vulnerable again!', 2.8);
+  addText(P.x, P.y - 42, furyBonus ? '⚡ SHADOW-TOUCHED FURY (10s)!' : '🧪 CONCOCTION BREWED! REVIVED!', '#72ffaa', 18);
+  banner(furyBonus ? '⚡ SHADOW-TOUCHED FURY! Returned to the Right Side with 10s 2× Fury!' : '🧪 REVIVAL CONCOCTION COMPLETE! You returned to the Right Side — Dragon vulnerable again!', 2.8);
   sfx('unlock');
 }
 function openMerchantModal() {
@@ -1329,6 +1350,44 @@ function updateDarkSide(dt) {
     }
   }
   if (ds.merchant && !ds.merchantUsed && hyp(P.x - ds.merchant.x, P.y - ds.merchant.y) < 46) openMerchantModal();
+  // 4) Per-level twist mechanics
+  if (ds.stalkers && ds.stalkers.length) {
+    for (const s of ds.stalkers) {
+      const dx = P.x - s.x, dy = P.y - s.y, dist = hyp(dx, dy) || 1;
+      const nx = s.x + (dx / dist) * s.spd * dt, ny = s.y + (dy / dist) * s.spd * dt;
+      if (circleWalkable(M, nx, ny, 14, true)) { s.x = nx; s.y = ny; }
+      if (dist < 26 && P.invul <= 0 && P.dashT <= 0) { hurtPlayer(10); P.invul = 0.9; addText(P.x, P.y - 30, '👤 SHADOW STALKER!', '#c28bff', 15); }
+    }
+  }
+  if (ds.obsidian && ds.obsidian.length) {
+    for (let i = ds.obsidian.length - 1; i >= 0; i--) {
+      const o = ds.obsidian[i];
+      if (hyp(P.x - o.x, P.y - o.y) < 38) {
+        ds.obsidian.splice(i, 1);
+        G.pending++; G.pendingQueue.push({ mode: 2, x: o.x, y: o.y });
+        addText(o.x, o.y - 28, '🖤 OBSIDIAN RELIC!', '#f3b8ff', 16); sfx('chest');
+      }
+    }
+  }
+  if (ds.wisps && ds.wisps.length) {
+    ds.dread = Math.min(1, (ds.dread || 0) + dt * 0.045);
+    for (let i = ds.wisps.length - 1; i >= 0; i--) {
+      const w = ds.wisps[i];
+      if (hyp(P.x - w.x, P.y - w.y) < 36) {
+        ds.wisps.splice(i, 1); ds.dread = Math.max(0, ds.dread - 0.35);
+        addText(w.x, w.y - 26, '👻 SOUL WISP! DREAD RESET', '#7cf4ff', 14); sfx('pick');
+      }
+    }
+  }
+  if (ds.darkPuzzle && hyp(P.x - ds.darkPuzzle.x, P.y - ds.darkPuzzle.y) < 38) {
+    const dp = ds.darkPuzzle; ds.darkPuzzle = null;
+    const J = window.DRAGON_JOURNAL;
+    if (J) {
+      const page = J.rollRandomPage(); J.savePageId(page.id); G.lastFoundJournal = page;
+      const jt = $('journal-toast'); if (jt) { jt.textContent = `🧩 ${page.code} Found — Click or Press [B] to View`; jt.classList.add('on'); }
+      addText(dp.x, dp.y - 30, `🧩 ${page.code}!`, '#ffe878', 16); sfx('unlock');
+    }
+  }
 }
 function startArchitectBoss() {
   const J = window.DRAGON_JOURNAL;
@@ -4773,6 +4832,29 @@ function drawWorld() {
       ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#e6c2ff';
       ctx.fillText('SHADOW MERCHANT', mx, my - 24);
       ctx.restore();
+    }
+    if (ds.stalkers) for (const s of ds.stalkers) {
+      const sx = s.x + SKX * s.y, sy = SKY * s.y;
+      ctx.fillStyle = 'rgba(20,5,35,0.85)'; ctx.beginPath(); ctx.arc(sx, sy, 18, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ff4a8a'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = '900 20px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('👤', sx, sy + 7);
+    }
+    if (ds.obsidian) for (const o of ds.obsidian) {
+      const sx = o.x + SKX * o.y, sy = SKY * o.y;
+      ctx.fillStyle = 'rgba(30,10,50,0.85)'; ctx.beginPath(); ctx.arc(sx, sy, 20, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#f3b8ff'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = '900 20px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('🖤', sx, sy + 7);
+    }
+    if (ds.wisps) for (const w of ds.wisps) {
+      const sx = w.x + SKX * w.y, sy = SKY * w.y;
+      ctx.fillStyle = 'rgba(110,240,255,0.28)'; ctx.beginPath(); ctx.arc(sx, sy, 16, 0, TAU); ctx.fill();
+      ctx.font = '900 18px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('👻', sx, sy + 6);
+    }
+    if (ds.darkPuzzle) {
+      const sx = ds.darkPuzzle.x + SKX * ds.darkPuzzle.y, sy = SKY * ds.darkPuzzle.y;
+      ctx.fillStyle = 'rgba(255,232,120,0.28)'; ctx.beginPath(); ctx.arc(sx, sy, 22, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ffe878'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.font = '900 22px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText('🧩', sx, sy + 8);
     }
   }
   if (G.architect && G.architect.active) {

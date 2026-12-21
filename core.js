@@ -76,9 +76,9 @@ const ITEMS = {
   cursed_chalice: { id: 'cursed_chalice', name: 'Cursed Chalice', emoji: '🩸', slot: 'hazard', minLvl: 10, col: '#ff2b6e', glow: 'glowRuby', desc: 'RISK! Drains 35% HP for 10s of 2× damage!' },
 };
 const TACTICAL_IDS = ['bomb', 'frost_nova', 'fury_elixir'];
-const ANOMALY_ORB_IDS = ['chrono_orb', 'clone_orb', 'titan_orb', 'grapple_orb', 'drone_orb', 'mirror_orb', 'rider_orb', 'swap_orb'];
+const ANOMALY_ORB_IDS = ['chrono_orb', 'clone_orb', 'titan_orb', 'grapple_orb', 'drone_orb', 'mirror_orb', 'swap_orb'];
 const unlockedAnomalies = (lvl) => ANOMALY_ORB_IDS.filter((id) => (ITEMS[id].minLvl || 1) <= Math.max(1, lvl | 0));
-const signatureOrbForLevel = (lvl) => ({ 1: 'chrono_orb', 2: 'titan_orb', 3: 'grapple_orb', 4: 'drone_orb', 5: 'rider_orb' })[lvl] || 'swap_orb';
+const signatureOrbForLevel = (lvl) => ({ 1: 'chrono_orb', 2: 'titan_orb', 3: 'grapple_orb', 4: 'drone_orb', 5: 'mirror_orb' })[lvl] || 'swap_orb';
 
 // ============================================================ stats & ascension state
 const DEFAULT_STATS = () => ({
@@ -880,8 +880,7 @@ function updateJump(dt) {
     }
     if (!grabbed) {
       const sx = P.x, sy = P.y;
-      hurtPlayer(Math.round(14 * curLvl().dmgMult));
-      enterDarkSide(sx, sy);
+      triggerScorch(sx, sy);
       return;
     }
   }
@@ -1201,6 +1200,33 @@ function checkConcoctionReady() {
     return true;
   }
   return false;
+}
+function triggerScorch(sx, sy) {
+  const P = G.player; if (!P || P.dead || (P.scorchT || 0) > 0) return false;
+  P.scorchT = 1.5;
+  P.z = Math.max(P.z || 0, 24);
+  P.vz = 90;
+  hurtPlayer(Math.round(10 * curLvl().dmgMult));
+  burst(sx ?? P.x, sy ?? P.y, 8, 22, ['#ff5514', '#ffe066', '#ff2200'], 190, 0.55, 3.2, 220, true);
+  addRing(sx ?? P.x, sy ?? P.y, 8, 64, 0.4, '255,110,30');
+  addText(P.x, P.y - 38, '🔥 SCORCHED! 1.5s TO STEER!', '#ff8438', 17);
+  banner('🔥 SCORCHED BY LAVA! Steer back onto solid ground within 1.5s or fall into the Dark Side!', 1.8);
+  shake(5); sfx('hurt');
+  return true;
+}
+function updateScorch(dt) {
+  const P = G.player, M = G.M; if (!P || !M || !(P.scorchT > 0)) return;
+  P.scorchT = Math.max(0, P.scorchT - dt);
+  P.z = Math.max(14, P.z || 14);
+  if (P.scorchT <= 0) {
+    P.z = 0; P.vz = 0;
+    if (circleWalkable(M, P.x, P.y, PR, false)) {
+      addText(P.x, P.y - 34, '✓ RECOVERED!', '#72ffaa', 16);
+      sfx('pick');
+    } else {
+      enterDarkSide(P.x, P.y);
+    }
+  }
 }
 function enterDarkSide(fromX, fromY) {
   const M = G.M, P = G.player; if (!M || !P) return;
@@ -1750,16 +1776,7 @@ function triggerAnomaly(id) {
     if (G.asc && G.asc.forbChronos) { fx.floodDone = true; banner('⏳ CHRONOS ERASER HALTED THE MAGMA FLOOD!', 2.4); return false; }
     fx.floodWarn = 2.4; fx.floodDone = true; G.floodUnscathed = true; sfx('roar'); shake(6); banner('🌋 MAGMA FLOOD INCOMING — REACH A JUNCTION ISLAND!', 2.4); return true;
   }
-  if (k === 'rider') {
-    exitExclusiveModes('rider');
-    G.dragonTamer = (G.dragonTamer || 0) + 1;
-    const tm = tamerStats(), dur = +(11 * dm * tm.durMult).toFixed(1);
-    fx.riderT = dur; fx.riderBreathCd = 0; fx.riderBreath = null;
-    D.flight.mode = 'ride_fly'; D.flight.soarAng = Math.atan2(D.dir.y, D.dir.x); D.flight.lastTrailS = D.sHead; D.stunT = 0;
-    sfx('roar'); shake(6);
-    banner(`🐉 DRAGON-RIDER [TAMER LV.${tm.lv}]! (${dur}s · STEER + SPACE FIREBREATH · FLY NORTH TO SECRET ISLAND!)`, 3.0);
-    return true;
-  }
+  if (k === 'rider') return false;
   if (k === 'swap') {
     exitExclusiveModes('swap');
     G.dragonTamer = (G.dragonTamer || 0) + 1;
@@ -3767,6 +3784,7 @@ function update(dt) {
   if ((G.chestTimer -= dt) <= 0) { if (openWood < 6) spawnChest(); G.chestTimer = 17; }
   if ((G.pickupTimer -= dt) <= 0) { spawnMapPickup(); G.pickupTimer = 13; }
   if (G.grace <= 0 && (G.poisonTimer -= dt) <= 0) { spawnPoisonPickup(); G.poisonTimer = 14; }
+  updateScorch(dt);
   updateDarkSide(dt);
   updateArchitect(dt);
   stepEffects(dt);

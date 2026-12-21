@@ -719,6 +719,7 @@ function openChest(ch) {
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
   addText(ch.x, ch.y, G.gambleStreak > 0 ? '🎲 2× CHEST!' : '🧰 OPENED!', '#ffe46b', 18); addRing(ch.x, ch.y, 8, 82, 0.45, '255,224,100'); shake(4.5); sfx('chest');
   if (G.opened % 3 === 0) spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
+  tryPetDiscovery('trembling_chest', 0.45);
 }
 function crackVault(ch, smashed) {
   const i = G.chests.indexOf(ch); if (i < 0) return false;
@@ -1123,6 +1124,7 @@ function showJournalPage(page, fromCodex) {
     ? `✨ <b>SKY-MAP PUZZLE COMPLETE (${col.length}/${tot})!</b> The mural reveals the hidden northern coordinate of <b>THE ARCHITECT OF THE SKY</b>!`
     : `🧩 <b>PUZZLE PROGRESS: ${col.length} / ${tot}</b> — Combine all ${tot} pieces to reveal the hidden secret of the Northern Sky!`;
   if (ab) ab.style.display = done ? 'inline-block' : 'none';
+  tryPetDiscovery('puzzle_spirit', 0.55);
   G.state = 'journal';
   showScreen('journalmodal');
   return true;
@@ -1212,6 +1214,7 @@ function triggerScorch(sx, sy) {
   addText(P.x, P.y - 38, '🔥 SCORCHED! 1.5s TO STEER!', '#ff8438', 17);
   banner('🔥 SCORCHED BY LAVA! Steer back onto solid ground within 1.5s or fall into the Dark Side!', 1.8);
   shake(5); sfx('hurt');
+  tryPetDiscovery('saved_brink', 0.5);
   return true;
 }
 function updateScorch(dt) {
@@ -1331,6 +1334,7 @@ function updateDarkSide(dt) {
       addText(f.x, f.y - 26, `+1 ${f.emoji}`, f.kind === 'mushroom' ? '#e6c2ff' : '#72ffaa', 15);
       sfx('pick');
       renderForageBar();
+      tryPetDiscovery('stray_dark', 0.6);
       if (checkConcoctionReady()) return;
     }
   }
@@ -1583,6 +1587,36 @@ function updateChaos(dt) {
 }
 
 // ============================================================ COMPANION PET SYSTEM (10 PETS + 100 UNIQUE POWER-UPS)
+const PET_DISCOVERY_EVENTS = {
+  trembling_chest: { emoji: '🧰', title: 'THE TREMBLING CHEST', msg: (p) => `💖 ${p.emoji} ${p.name} was hiding inside the trembling chest, shivering from the dragon's fire—and chose to follow you!` },
+  saved_brink: { emoji: '🔥', title: 'SAVED FROM THE BRINK', msg: (p) => `💖 ${p.emoji} ${p.name} leaped off the ledge mid-scorch and pulled you back from the lava! Bond forged in fire!` },
+  stray_dark: { emoji: '🌑', title: 'THE STRAY IN THE DARK', msg: (p) => `💖 You shared your foraged herb with a frightened ${p.emoji} ${p.name} in the gloom—it refuses to leave your side!` },
+  warm_egg: { emoji: '🥚', title: 'THE WARM EGG IN THE EMBERS', msg: (p) => `💖 A glowing egg rolled out of the dragon's ashes and hatched into ${p.emoji} ${p.name}—it imprinted on you!` },
+  fatal_block: { emoji: '🛡️', title: 'BLOCKED THE FATAL BLOW', msg: (p) => `💖 ${p.emoji} ${p.name} darted out of the shadows to take the lethal hit for you—never fighting alone again!` },
+  clinging_bridge: { emoji: '🌉', title: 'THE CLINGING SURVIVOR', msg: (p) => `💖 You rescued ${p.emoji} ${p.name} clinging to a crumbling bridge stone—winning its lifelong loyalty!` },
+  spark_ashes: { emoji: '✨', title: 'THE SPARK IN THE ASHES', msg: (p) => `💖 ${p.emoji} ${p.name} nudged your hand in the quiet ashes until a spark reignited, leading you back into battle!` },
+  puzzle_spirit: { emoji: '🧩', title: 'BORN FROM THE SKY-MAP', msg: (p) => `💖 A kindred spirit—${p.emoji} ${p.name}—stepped out of the glowing puzzle piece, eager to see the big world with you!` },
+  lantern_alcove: { emoji: '🏮', title: 'THE QUIET LANTERN ALCOVE', msg: (p) => `💖 In the quiet lantern alcove between levels, ${p.emoji} ${p.name} trotted over, nuzzled your hand, and joined you!` },
+  sanctuary_waiter: { emoji: '🧙', title: 'THE WAITER AT THE SANCTUARY', msg: (p) => `💖 ${p.emoji} ${p.name} waited decades at the Wizard's Sanctuary for someone brave enough to return—and chose you!` },
+};
+function discoverPet(eventId) {
+  const pet = G.pet, P = G.player; if (!pet || pet.discovered || !P) return false;
+  pet.discovered = true;
+  pet.discoveryEvent = eventId;
+  pet.x = P.x - 28; pet.y = P.y + 14;
+  const ev = PET_DISCOVERY_EVENTS[eventId] || PET_DISCOVERY_EVENTS.trembling_chest;
+  burst(pet.x, pet.y, 16, 30, ['#ff8ab8', '#ffe878', pet.col, '#ffffff'], 200, 0.9, 3.4, 190, true);
+  addRing(pet.x, pet.y, 8, 92, 0.55, '255,150,200');
+  addText(pet.x, pet.y - 34, `💖 ${pet.emoji} ${pet.name.toUpperCase()} JOINED!`, '#ffb8d8', 17);
+  banner(ev.msg(pet), 4.2);
+  sfx('unlock');
+  return true;
+}
+function tryPetDiscovery(eventId, chance) {
+  const pet = G.pet; if (!pet || pet.discovered) return false;
+  if (Math.random() < (chance ?? 0.5)) return discoverPet(eventId);
+  return false;
+}
 function makePetState(prev, P) {
   const DP = window.DRAGON_PETS;
   const def = DP ? DP.getPetById(DP.loadSelectedPet()) : { id: 'ember_fox', emoji: '🦊', name: 'Ember Fox', col: '#ff7a2a' };
@@ -1596,7 +1630,7 @@ function makePetState(prev, P) {
   if (def.id === 'vampire_bat') mods.lifesteal += 0.08;
   if (def.id === 'storm_falcon') mods.chain += 2;
   if (def.id === 'astral_kirin') mods.pierce += 2;
-  return { id: def.id, emoji: def.emoji, name: def.name, col: def.col, x: P ? P.x - 32 : 0, y: P ? P.y + 18 : 0, ang: 0, atkCd: 0.4, interceptT: 0, novaT: 6, upgrades: [], mods };
+  return { id: def.id, emoji: def.emoji, name: def.name, col: def.col, discovered: false, discoveryEvent: null, x: P ? P.x - 32 : 0, y: P ? P.y + 18 : 0, ang: 0, atkCd: 0.4, interceptT: 0, novaT: 6, upgrades: [], mods };
 }
 function renderPetPicker() {
   const box = $('petgrid'), DP = window.DRAGON_PETS; if (!box || !DP) return;
@@ -1610,7 +1644,7 @@ function renderPetPicker() {
   });
 }
 function grantPetPowerUp() {
-  const DP = window.DRAGON_PETS, pet = G.pet; if (!DP || !pet) return null;
+  const DP = window.DRAGON_PETS, pet = G.pet; if (!DP || !pet || !pet.discovered) return null;
   const owned = new Set(pet.upgrades);
   const pool = DP.PET_UPGRADES.filter((u) => !owned.has(u.id));
   const up = pool.length ? pool[(Math.random() * pool.length) | 0] : DP.PET_UPGRADES[(Math.random() * DP.PET_UPGRADES.length) | 0];
@@ -1622,7 +1656,7 @@ function grantPetPowerUp() {
   return up;
 }
 function updatePet(dt) {
-  const pet = G.pet, P = G.player; if (!pet || !P || P.dead || G.state !== 'playing') return;
+  const pet = G.pet, P = G.player; if (!pet || !pet.discovered || !P || P.dead || G.state !== 'playing') return;
   const m = pet.mods;
   pet.ang += dt * 2.2 * (m.spdMult || 1);
   const tx = P.x + Math.cos(pet.ang) * 44, ty = P.y + Math.sin(pet.ang) * 38;
@@ -5133,7 +5167,7 @@ function drawWorld() {
       hpBar(sx, sy - 28, 42, b.hp / b.maxHp, b.col);
     }
   }
-  if (G.pet && G.player && !G.player.dead) {
+  if (G.pet && G.pet.discovered && G.player && !G.player.dead) {
     const pet = G.pet, sc = pet.mods ? (pet.mods.scale || 1) : 1;
     const sx = pet.x + SKX * pet.y, sy = SKY * pet.y - 10 - Math.sin(G.time * 6) * 3;
     ctx.save();

@@ -57,9 +57,23 @@ function updateScorch(dt) {
       addText(P.x, P.y - 34, '✓ RECOVERED!', '#72ffaa', 16);
       sfx('pick');
     } else {
-      enterDarkSide(P.x, P.y);
+      startDarkSideCutscene(P.x, P.y);
     }
   }
+}
+function startDarkSideCutscene(fromX, fromY) {
+  const ds = G.darkSide || (G.darkSide = makeDefaultDarkSide());
+  if (ds.active || G.fallCutscene) { enterDarkSide(fromX, fromY); return; }
+  const petName = (G.pet && G.pet.name) ? G.pet.name : null;
+  const lines = petName
+    ? [`"${petName} leaps after you into the abyss..."`, `"I'm not letting go!"`, `"Together, even in the Dark Side."`]
+    : ['"The volcanic stone gives way beneath you..."', '"Falling through the caldera\'s shadow..."', '"Welcome to the Dark Side of the Maze."'];
+  G.fallCutscene = {
+    t: 0, dur: 2.35, fromX, fromY, entered: false,
+    hasPet: !!petName, petName,
+    line: lines[(Math.random() * lines.length) | 0],
+  };
+  shake(9); sfx('bridge');
 }
 function enterDarkSide(fromX, fromY) {
   const M = G.M, P = G.player; if (!M || !P) return;
@@ -260,8 +274,9 @@ function startArchitectBoss() {
   ar.maxHp = Math.max(1800, Math.round(600 + G.level * 180));
   ar.hp = ar.maxHp;
   ar.x = P.x; ar.y = P.y - 220;
-  banner('⚡ THE ARCHITECT OF THE SKY DESCENDS! Shatter the prison of the Small World!', 3.6);
-  addRing(ar.x, ar.y, 14, 140, 0.7, '210,150,255');
+  banner('👾 ABYSSAL SHADOW-VOID LEVIATHAN (3× FINAL BOSS) DESCENDS!', 4.2);
+  addRing(ar.x, ar.y, 14, 180, 0.7, '180,90,255');
+  if (typeof spawnAbyssalFinalBoss === 'function') spawnAbyssalFinalBoss();
   sfx('roar');
   return true;
 }

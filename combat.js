@@ -639,7 +639,12 @@ function hurtPlayer(amt, src) {
   G.flash = 1; shake(7.5); triggerHitStop(0.05); sfx('hurt');
   burst(P.x, P.y, 14, 12, ['#54a8ff', '#fff', '#ff5a4a'], 160, 0.5, 2.8, 340, true);
   if (P.hp <= 0) {
-    if (asc && asc.chronosRewind > 0) {
+    if (G.pet && G.pet.discovered && !G.pet.sacrificed) {
+      G.pet.sacrificed = true; P.hp = Math.max(15, Math.round(st.maxHp * 0.22)); P.invul = 2.4;
+      addText(P.x, P.y - 44, '💔 PET LAST STAND!', '#f9a8d4', 20);
+      banner('💔 Your pet leaped in front of the fatal blow! "Keep running... don\'t look back!"', 3.4);
+      addRing(P.x, P.y, 8, 130, 0.55, '249,168,212'); sfx('revive');
+    } else if (asc && asc.chronosRewind > 0) {
       asc.chronosRewind = 0; P.hp = st.maxHp; P.invul = 3.0;
       if (D.flight.mode === 'ground') retractDragon(D, 320); else landDragonAt(D, nearestNode(G.M, D.x, D.y), true);
       D.stunT = 2.0; D.kb = 0; G.fireballs.length = 0;
@@ -896,7 +901,9 @@ function triggerDash() {
   if (fx && fx.drone.active) { const h = G.dragon && G.dragon.segs[G.dragon.leader]; return h && h.alive ? fireDroneStrike(h.x, h.y) : false; }
   if (fx && fx.swap.active) return spawnSwapFireball();
   if (fx && fx.riderT > 0) return fireRiderBreath();
-  if (P.dashCd > 0) return false;
+  if (!Array.isArray(P.dashCd)) P.dashCd = [0, 0, 0];
+  const dSlot = P.dashCd.findIndex((c) => c <= 0);
+  if (dSlot < 0) return false;
   const [ix, iy] = inputVector();
   if (G.fp.active) { const dir = iy > 0.35 ? -1 : 1; P.dashDirX = Math.cos(G.fp.yaw) * dir; P.dashDirY = Math.sin(G.fp.yaw) * dir; }
   else { const l = hyp(ix, iy), fl = hyp(P.lastDirX, P.lastDirY) || 1; P.dashDirX = l > 0.15 ? ix / l : P.lastDirX / fl; P.dashDirY = l > 0.15 ? iy / l : P.lastDirY / fl; }
@@ -906,14 +913,14 @@ function triggerDash() {
       if (circleWalkable(G.M, tx, ty, PR, false) && !obstacleBlocked(tx, ty, P.x, P.y, true)) {
         fx.grappleLine = { x1: P.x, y1: P.y, x2: tx, y2: ty, life: 0.36, max: 0.36 };
         P.afterimages.push({ x: P.x, y: P.y, life: 0.28, max: 0.28 }, { x: (P.x + tx) * 0.5, y: (P.y + ty) * 0.5, life: 0.24, max: 0.24 });
-        P.x = tx; P.y = ty; P.dashInvul = 0.5; P.dashCd = 1.1; sfx('grapple');
+        P.x = tx; P.y = ty; P.dashInvul = 0.5; P.dashCd[dSlot] = 1.5; sfx('grapple');
         burst(P.x, P.y, 12, 18, ['#7cf4ff', '#fff', '#38b8ff'], 180, 0.4, 3, 120, true); addRing(P.x, P.y, 4, 46, 0.28, '125,245,255'); addText(P.x, P.y - 34, '🪝 GRAPPLE ZIP!', '#8cf5ff', 15); return true;
       }
     }
   }
   const wsDash = window.DRAGON_META ? (window.DRAGON_META.loadMeta().workshop.dash || 0) : 0;
   const cosTrail = activeCosmetic().trail || '#7cf4ff';
-  P.dashT = DASH_DUR; P.dashInvul = DASH_INVUL; P.dashCd = DASH_CD * (1 - 0.08 * wsDash); addCombo('dash', 15); addDashTrail(P.x, P.y, P.z || 0, cosTrail); sfx('dash');
+  P.dashT = DASH_DUR; P.dashInvul = DASH_INVUL; P.dashCd[dSlot] = JUMP_CD * (1 - 0.08 * wsDash); addCombo('dash', 15); addDashTrail(P.x, P.y, P.z || 0, cosTrail); sfx('dash');
   burst(P.x, P.y, 10, 14, [cosTrail, '#d8fcff', '#2ea4ff'], 160, 0.35, 2.8, 120, true); addRing(P.x, P.y, 4, 32, 0.22, '110,230,255'); return true;
 }
 function obstacleBlocked(x, y, ox, oy, ignoreDragon) {
@@ -988,7 +995,8 @@ function movePlayer(dt) {
 }
 function updatePlayer(dt) {
   const P = G.player, st = G.stats, cfg = diffCfg(), lcfg = curLvl(), fx = G.fx, asc = G.asc, syn = G.synergies || {};
-  for (const k of ['invul', 'hurtT', 'muzzle', 'dashT', 'dashInvul', 'dashCd', 'adrenalineT', 'furyT', 'poisonT', 'curseFuryT']) P[k] = Math.max(0, (P[k] || 0) - dt);
+  for (const k of ['invul', 'hurtT', 'muzzle', 'dashT', 'dashInvul', 'adrenalineT', 'furyT', 'poisonT', 'curseFuryT']) P[k] = Math.max(0, (P[k] || 0) - dt);
+  if (Array.isArray(P.dashCd)) for (let i = 0; i < P.dashCd.length; i++) if (P.dashCd[i] > 0) P.dashCd[i] = Math.max(0, P.dashCd[i] - dt);
   for (let i = P.afterimages.length - 1; i >= 0; i--) if ((P.afterimages[i].life -= dt) <= 0) P.afterimages.splice(i, 1);
   movePlayer(dt);
   if (G.altar && !G.altar.used && !P.dead && !(fx && (fx.riderT > 0 || fx.swap.active || fx.drone.active)) && hyp(P.x - G.altar.x, P.y - G.altar.y) < 34) {

@@ -18,6 +18,16 @@ const CHAOS_PICKUPS = [
   { id: 'chaos_spider_boss', emoji: '🕷️', name: 'Broodmother Egg', desc: 'Spawns a Web-Weaving Broodmother Boss!' },
   { id: 'chaos_apocalypse', emoji: '👑', name: 'Blood Crown', desc: 'Buffs Dragon + Blink Boss + 2 Ghosts + 2× Mythic!' },
 ];
+const SPECIAL_DRAGONS = {
+  celestial: { id: 'celestial', num: 3, emoji: '🌌', name: 'Celestial Star-Serpent', hp: 340, spd: 135, fireCd: 2.0, col: '#a855f7', col2: '#38bdf8', scale: 1.25 },
+  mecha:     { id: 'mecha',     num: 5, emoji: '🤖', name: 'Cyber-Mecha Wyvern',     hp: 420, spd: 122, fireCd: 1.7, col: '#94a3b8', col2: '#ff7b1c', scale: 1.3 },
+  jade:      { id: 'jade',      num: 7, emoji: '⚡', name: 'Jade Storm-Lung',        hp: 360, spd: 152, fireCd: 1.9, col: '#10b981', col2: '#67e8f9', scale: 1.25 },
+  ruby:      { id: 'ruby',      num: 8, emoji: '💎', name: 'Crystalline Ruby Behemoth', hp: 520, spd: 105, fireCd: 2.2, col: '#f43f5e', col2: '#fda4af', scale: 1.45 },
+  frostfire: { id: 'frostfire', num: 9, emoji: '❄️', name: 'Frostfire Twin-Wyrm',    hp: 400, spd: 132, fireCd: 1.8, col: '#38bdf8', col2: '#fb923c', scale: 1.3 },
+  abyssal:   { id: 'abyssal',   num: 6, emoji: '👾', name: 'Abyssal Shadow-Void Leviathan', hp: 2800, spd: 96, fireCd: 1.35, teleportCd: 5.5, col: '#7e22ce', col2: '#e879f9', scale: 3.0, isFinalBoss: true },
+};
+const ITEM_SPAWN_DRAGONS = ['celestial', 'mecha', 'jade', 'ruby', 'frostfire'];
+
 function spawnChaosBoss(kind, x, y, opts) {
   if (!G.chaosBosses) G.chaosBosses = [];
   if (G.chaosBosses.length >= 10) return null;
@@ -26,10 +36,32 @@ function spawnChaosBoss(kind, x, y, opts) {
     kind, emoji: o.emoji || '👹', name: o.name || 'Chaos Boss', x, y,
     hp: o.hp || 180, maxHp: o.hp || 180, spd: o.spd || 110, accel: o.accel || 0,
     teleportCd: o.teleportCd || 0, tpTimer: o.teleportCd || 0, fireCd: o.fireCd || 0, fTimer: 1.4,
-    phase: Math.random() * TAU, col: o.col || '#ff4a78', life: o.life || 35,
+    phase: Math.random() * TAU, col: o.col || '#ff4a78', col2: o.col2 || '#ffe066',
+    scale: o.scale || 1, dragonStyle: o.dragonStyle || null, isFinalBoss: !!o.isFinalBoss,
+    life: o.life || (o.isFinalBoss ? 999 : 35),
   };
   G.chaosBosses.push(b);
   return b;
+}
+function spawnSpecialDragon(kindId, x, y) {
+  const def = SPECIAL_DRAGONS[kindId] || SPECIAL_DRAGONS[ITEM_SPAWN_DRAGONS[(Math.random() * ITEM_SPAWN_DRAGONS.length) | 0]];
+  if (!def) return null;
+  const b = spawnChaosBoss('special_dragon', x, y, {
+    emoji: def.emoji, name: def.name, hp: Math.round(def.hp * curLvl().hpMult),
+    spd: def.spd, fireCd: def.fireCd, teleportCd: def.teleportCd || 0,
+    col: def.col, col2: def.col2, scale: def.scale, dragonStyle: def.id, isFinalBoss: !!def.isFinalBoss,
+    life: def.isFinalBoss ? 999 : 45,
+  });
+  if (b) {
+    banner(`${def.emoji} ${def.name.toUpperCase()} AWAKENS!`, def.isFinalBoss ? 4.2 : 2.6);
+    shake(def.isFinalBoss ? 14 : 6); sfx('roar');
+    addRing(x, y, 12, def.isFinalBoss ? 190 : 95, 0.55, '195,120,255');
+  }
+  return b;
+}
+function spawnAbyssalFinalBoss() {
+  const M = G.M; if (!M) return null;
+  return spawnSpecialDragon('abyssal', M.W * 0.5, M.H * 0.5);
 }
 function spawnChaosPickup(forcedId) {
   const M = G.M; if (!M || !G.chaosPickups || G.chaosPickups.length >= 3) return null;
@@ -114,15 +146,82 @@ function updateChaos(dt) {
     if (dist < 28 && P.invul <= 0 && P.dashT <= 0) { hurtPlayer(12); P.invul = 0.8; }
     for (let bi = G.bullets.length - 1; bi >= 0; bi--) {
       const bl = G.bullets[bi];
-      if (hyp(bl.x - b.x, bl.y - b.y) < 28 + bl.r) {
+      if (hyp(bl.x - b.x, bl.y - b.y) < 28 * (b.scale || 1) + bl.r) {
         b.hp -= bl.dmg; swapPop(G.bullets, bi);
         if (b.hp <= 0) {
-          G.chaosBosses.splice(i, 1); G.score += 350;
-          burst(b.x, b.y, 18, 22, [b.col, '#ffe878', '#fff'], 190, 0.65, 3, 180, true);
-          addText(b.x, b.y - 26, `💀 ${b.name} SLAIN! +350`, '#ffe878', 15); sfx('kill');
+          G.chaosBosses.splice(i, 1); G.score += b.isFinalBoss ? 5000 : 350;
+          burst(b.x, b.y, 18, b.isFinalBoss ? 48 : 22, [b.col, '#ffe878', '#fff'], 190, 0.65, 3, 180, true);
+          addText(b.x, b.y - 26, `💀 ${b.name} SLAIN! +${b.isFinalBoss ? 5000 : 350}`, '#ffe878', b.isFinalBoss ? 20 : 15); sfx('kill');
           break;
         }
       }
+    }
+  }
+}
+
+// ============================================================ EMOTIONAL MOMENTS ENGINE (10 BEATS)
+const EMO_DRAGON_ROARS = [
+  '🐉 "You came back for my crown..."',
+  '🐉 "I still wear the scars from your last run."',
+  '🐉 "Even in ash, neither of us can leave this caldera."',
+  '🐉 "Why do you keep running, little spark?"',
+];
+const EMO_LETTERS = [
+  '✉️ "Day 9 — The bridge collapsed behind us. Keep the lantern lit." — Aria',
+  '✉️ "My pet never left my side in the Dark Side. Don\'t let yours go." — Kael',
+  '✉️ "We were 3 scales from the sky. Finish what we started." — Runner #14',
+];
+function updateEmotionalMoments(dt) {
+  const P = G.player, D = G.dragon, st = G.stats;
+  if (!P || !st || P.dead || G.state !== 'playing') return;
+  const emo = G.emo || (G.emo = { nextT: 14 + Math.random() * 14, beatT: 0, wasLow: false, woundedDone: false, lastIdx: -1 });
+  // #9 Heartbeat & Low-HP Vignette
+  const hpFrac = P.hp / Math.max(1, st.maxHp);
+  if (hpFrac < 0.22) {
+    emo.wasLow = true;
+    G.lowHpPulse = 0.5 + 0.5 * Math.sin(G.time * 7.5);
+    emo.beatT -= dt;
+    if (emo.beatT <= 0) { emo.beatT = 0.85; tone(56, 0.11, 'sine', 0.14); }
+  } else {
+    G.lowHpPulse = Math.max(0, (G.lowHpPulse || 0) - dt * 2.5);
+    if (emo.wasLow && hpFrac > 0.36) {
+      emo.wasLow = false;
+      sfx('unlock');
+      addText(P.x, P.y - 40, '❤️ SECOND WIND!', '#72ffaa', 17);
+    }
+  }
+  // #7 Wounded Dragon Final Phase (<10% HP)
+  if (D && !emo.woundedDone && D.totalMax > 0) {
+    let sum = 0; for (const s of D.segs) if (s.alive) sum += s.hp;
+    if (sum > 0 && sum / D.totalMax < 0.10) {
+      emo.woundedDone = true;
+      D.baseSpeed = (D.baseSpeed || 130) * 0.82;
+      banner('💔 The Wyrm\'s wings droop... "Even in ash, we both still run."', 3.4);
+      addText(P.x, P.y - 44, '💔 WOUNDED WYRM', '#fda4af', 16);
+    }
+  }
+  // Randomly spread #2 (Dragon Remembers), #3 (Memorial Echo), #4 (Pet Bonding), #8 (Handwritten Letter)
+  emo.nextT -= dt;
+  if (emo.nextT <= 0) {
+    emo.nextT = 20 + Math.random() * 16;
+    let pick = (Math.random() * 4) | 0;
+    if (pick === emo.lastIdx) pick = (pick + 1) % 4;
+    emo.lastIdx = pick;
+    if (pick === 0) {
+      banner(EMO_DRAGON_ROARS[(Math.random() * EMO_DRAGON_ROARS.length) | 0], 3.0);
+    } else if (pick === 1) {
+      const runs = (HISTORY && HISTORY.runs) ? HISTORY.runs : 1;
+      P.furyT = Math.max(P.furyT || 0, 6);
+      addRing(P.x, P.y, 8, 72, 0.5, '255,220,130');
+      addText(P.x, P.y - 40, `🕯️ ECHO OF RUN #${runs} (+DMG)`, '#fde68a', 15);
+      banner(`🕯️ Memorial Echo of Run #${runs}: "3 scales from freedom — take my strength."`, 3.0);
+    } else if (pick === 2) {
+      const inDark = G.darkSide && G.darkSide.active;
+      addText(P.x, P.y - 38, inDark ? '🐾 Shivering beside you...' : '💖 Pet Bond!', '#f9a8d4', 16);
+      burst(P.x, P.y, 16, 10, ['#f9a8d4', '#fde68a', '#9cf4ff'], 95, 0.6, 2.6, -40, true);
+    } else {
+      banner(EMO_LETTERS[(Math.random() * EMO_LETTERS.length) | 0], 3.6);
+      sfx('pickup');
     }
   }
 }

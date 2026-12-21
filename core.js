@@ -415,17 +415,21 @@ try { const rh = localStorage.getItem('dragon_run_history'); if (rh) Object.assi
 function saveHistory() { try { localStorage.setItem('dragon_run_history', JSON.stringify(HISTORY)); } catch (e) { /* ignore */ } }
 
 const CHARACTERS = {
-  default: { id: 'default', name: 'Stickman', emoji: '🧍', desc: 'Balanced', reqLvl: 0, tint: null, mod: {} },
-  tanky: { id: 'tanky', name: 'Ironhide', emoji: '🛡️', desc: '+50% HP, +18% Armor', reqLvl: 2, tint: '#b8d4ff', mod: { maxHp: 1.5, armor: 0.18, moveSpeed: 0.88 } },
-  speedster: { id: 'speedster', name: 'Dash Runner', emoji: '👟', desc: '+30% Spd, +10% Dodge', reqLvl: 4, tint: '#6cf4ff', mod: { moveSpeed: 1.3, dodge: 0.1, maxHp: 0.82 } },
-  glass: { id: 'glass', name: 'Glass Cannon', emoji: '💎', desc: '+40% Dmg, +25% RoF', reqLvl: 6, tint: '#ffe066', mod: { damage: 1.4, fireRate: 1.25, maxHp: 0.65, dodge: 0.05 } },
-  dragonkin: { id: 'dragonkin', name: 'Dragon-Kin', emoji: '🐉', desc: 'Natural Wings · +15% Spd · +20% Wyrm Dmg', reqLvl: 0, reqLore: true, tint: '#ffe078', mod: { moveSpeed: 1.15, dragonDamageMult: 1.2 } },
+  ronin:    { id: 'ronin',    name: 'Ember Ronin',        emoji: '🥷', desc: '+15% Dmg, +10% Spd',          reqLvl: 0, tint: '#ff5a36', pal: { body: '#2a1c1c', trim: '#e63926', glow: '#ff9642', hat: 'kasa' },    mod: { damage: 1.15, moveSpeed: 1.1 } },
+  cyber:    { id: 'cyber',    name: 'Cyber-Ninja',        emoji: '⚔️', desc: '+20% RoF, +12% Spd',          reqLvl: 0, tint: '#4ceeff', pal: { body: '#182230', trim: '#22d3ee', glow: '#7cf4ff', hat: 'visor' },   mod: { fireRate: 1.2, moveSpeed: 1.12 } },
+  knight:   { id: 'knight',   name: 'Lava Knight',        emoji: '🛡️', desc: '+45% HP, +18% Armor',         reqLvl: 0, tint: '#ff942e', pal: { body: '#2c1e1a', trim: '#ff7b1c', glow: '#ffd166', hat: 'horns' },   mod: { maxHp: 1.45, armor: 0.18, moveSpeed: 0.92 } },
+  pirate:   { id: 'pirate',   name: 'Sky-Pirate',         emoji: '🏴‍☠️', desc: '+15% Dmg, +15% RoF',        reqLvl: 0, tint: '#f4c553', pal: { body: '#3b281c', trim: '#d9a441', glow: '#ffe28a', hat: 'tricorn' }, mod: { damage: 1.15, fireRate: 1.15 } },
+  ranger:   { id: 'ranger',   name: 'Shadow Ranger',      emoji: '🟣', desc: '+18% Dmg, +12% Dodge',        reqLvl: 0, tint: '#b57bff', pal: { body: '#241838', trim: '#8b4dff', glow: '#d8a6ff', hat: 'hood' },    mod: { damage: 1.18, dodge: 0.12 } },
+  brawler:  { id: 'brawler',  name: 'Dragon Brawler',     emoji: '🔥', desc: '+30% HP, +20% Wyrm Dmg',      reqLvl: 0, tint: '#ff4838', pal: { body: '#5a1a18', trim: '#ff5226', glow: '#ffb347', hat: 'dragon' },  mod: { maxHp: 1.3, dragonDamageMult: 1.2 } },
+  valkyrie: { id: 'valkyrie', name: 'Solar Valkyrie',     emoji: '👼', desc: '+15% Spd, +15% Armor',        reqLvl: 0, tint: '#ffe066', pal: { body: '#524018', trim: '#ffd43b', glow: '#fff3a1', hat: 'wings' },   mod: { moveSpeed: 1.15, armor: 0.15, damage: 1.1 } },
+  alchemist:{ id: 'alchemist',name: 'Cinder Alchemist',   emoji: '🧪', desc: '+25% HP, +15% RoF',           reqLvl: 0, tint: '#5eff8a', pal: { body: '#233022', trim: '#4ade80', glow: '#86efac', hat: 'goggles' }, mod: { maxHp: 1.25, fireRate: 1.15 } },
+  frost:    { id: 'frost',    name: 'Frost Assassin',     emoji: '❄️', desc: '+22% Spd, +15% RoF',          reqLvl: 0, tint: '#bae6fd', pal: { body: '#cbd5e1', trim: '#38bdf8', glow: '#e0f2fe', hat: 'hood' },    mod: { moveSpeed: 1.22, fireRate: 1.15, maxHp: 0.9 } },
+  phantom:  { id: 'phantom',  name: 'Astral Phantom',     emoji: '🌌', desc: '+30% Dmg, +10% Dodge',        reqLvl: 0, tint: '#c084fc', pal: { body: '#1a1033', trim: '#a855f7', glow: '#e9d5ff', hat: 'halo' },    mod: { damage: 1.3, dodge: 0.1, maxHp: 0.82 } },
+  default:  { id: 'ronin',    name: 'Ember Ronin',        emoji: '🥷', desc: '+15% Dmg, +10% Spd',          reqLvl: 0, tint: '#ff5a36', pal: { body: '#2a1c1c', trim: '#e63926', glow: '#ff9642', hat: 'kasa' },    mod: { damage: 1.15, moveSpeed: 1.1 } },
 };
-const CHAR_IDS = ['default', 'tanky', 'speedster', 'glass', 'dragonkin'];
+const CHAR_IDS = ['ronin', 'cyber', 'knight', 'pirate', 'ranger', 'brawler', 'valkyrie', 'alchemist', 'frost', 'phantom'];
 function isCharUnlocked(id) {
-  if (id === 'default' || HISTORY.unlockedChars.includes(id)) return true;
-  if (id === 'dragonkin' && window.DRAGON_META && window.DRAGON_META.getJournalMilestones().dragonKinUnlocked) return true;
-  return false;
+  return !!CHARACTERS[id];
 }
 function checkCharUnlocks(lvl) {
   const unlocked = [];
@@ -571,7 +575,7 @@ function newGame(isPreview, carryOver) {
     hp: prevP ? Math.min(stats.maxHp, Math.max(prevP.hp + stats.maxHp * 0.35, stats.maxHp * 0.65)) : stats.maxHp,
     shield: prevP ? stats.shieldMax : 0, stats, invul: 1.2, aim: 0, charId: prevP ? prevP.charId : (HISTORY.activeChar || 'default'),
     fireCd: 0.4, walk: 0, moving: false, face: 1, lastHit: -99, flash: 0, orbA: 0, hurtT: 0, dead: false, muzzle: 0, lastDirX: 1, lastDirY: 0,
-    dashCd: 0, dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [], adrenalineT: 0, adrenalineChain: 0, furyT: 0, poisonT: 0, curseFuryT: 0, stepDustT: 0,
+    dashCd: [0, 0, 0], dashT: 0, dashInvul: 0, dashDirX: 1, dashDirY: 0, afterimages: [], adrenalineT: 0, adrenalineChain: 0, furyT: 0, poisonT: 0, curseFuryT: 0, stepDustT: 0,
     dragonBlood: prevP ? (prevP.dragonBlood || 0) : 0, dragonBloodT: prevP ? (prevP.dragonBloodT || 0) : 0,
     potions: prevP ? Math.min(ITEMS.potion.max, prevP.potions + 1) : 1, itemId: prevP ? prevP.itemId : null, itemCount: prevP ? prevP.itemCount : 0,
     keys: { ruby: 0, cobalt: 0, emerald: 0 },
@@ -1602,7 +1606,7 @@ function triggerAnomaly(id) {
     sfx('fp'); banner(`👥 SHADOW CLONE DEPLOYED! (${10 * dm}s — BAITS THE DRAGON!)`, 2.2); burst(P.x, P.y, 14, 22, ['#5ee8ff', '#d8fcff', '#2596ff'], 160, 0.55, 3, -20, true); return true;
   }
   if (k === 'titan') { fx.titanT = 11 * dm; fx.stompCd = 0; sfx('titan'); shake(7); banner(`🦖 TITAN MODE! (${11 * dm}s — STOMP CHESTS · CRACK COLORED VAULTS!)`, 2.4); addRing(P.x, P.y, 10, 110, 0.45, '255,175,55'); return true; }
-  if (k === 'grapple') { fx.grappleT = 14 * dm; P.dashCd = 0; sfx('grapple'); banner(`🪝 LAVA GRAPPLE-HOOK! (${14 * dm}s — DASH ZIPS 280px ACROSS CHASMS!)`, 2.3); addRing(P.x, P.y, 6, 76, 0.35, '125,245,255'); return true; }
+  if (k === 'grapple') { fx.grappleT = 14 * dm; P.dashCd = [0, 0, 0]; sfx('grapple'); banner(`🪝 LAVA GRAPPLE-HOOK! (${14 * dm}s — DASH ZIPS 280px ACROSS CHASMS!)`, 2.3); addRing(P.x, P.y, 6, 76, 0.35, '125,245,255'); return true; }
   if (k === 'eclipse') {
     fx.eclipseT = 14; fx.eclipseDone = true; sfx('eclipse'); banner('🔦 VOLCANIC ECLIPSE! (14s — WATCH FOR GLOWING EYES & SHADOW PAGES!)', 2.4);
     // Discovery #3: Eclipse Shadow Page spawned outside the flashlight ring!
@@ -1890,7 +1894,12 @@ function giveItem(id) {
     P.potions++; addText(P.x, P.y - 36, `+1 ${it.emoji} POTION`, '#7cff9f', 15); sfx('pickup'); updateHUD(true); return true;
   }
   if (P.itemId === id) { if (P.itemCount >= it.max) return false; P.itemCount++; } else { P.itemId = id; P.itemCount = 1; }
-  addText(P.x, P.y - 36, `${it.emoji} ${it.name.toUpperCase()}`, it.col, 15); sfx('pickup'); updateHUD(true); return true;
+  addText(P.x, P.y - 36, `${it.emoji} ${it.name.toUpperCase()}`, it.col, 15); sfx('pickup'); updateHUD(true);
+  if (typeof spawnSpecialDragon === 'function' && (!G.chaosBosses || G.chaosBosses.filter((b) => b.dragonStyle).length < 2) && Math.random() < 0.28) {
+    const ang = Math.random() * TAU;
+    spawnSpecialDragon(null, P.x + Math.cos(ang) * 210, P.y + Math.sin(ang) * 210);
+  }
+  return true;
 }
 function updatePickups(dt) {
   const P = G.player, gravCrown = !!(G.asc && G.asc.forbGravityCrown); if (!P || P.dead) return;
@@ -2000,6 +2009,9 @@ function loseGame() {
     DM.addShards(G.lastShardsEarned);
   }
   recordRunStats(true); syncMetaUI(); G.state = 'ending'; G.endKind = 'over'; G.endT = 1.1; sfx('lose'); shake(10);
+  const chN = (CHARACTERS[G.player.charId] || CHARACTERS.ronin).name;
+  const petStr = (G.pet && G.pet.discovered && G.pet.name) ? ` with ${G.pet.name} at your side` : '';
+  banner(`🕯️ ${chN} fell on Lvl ${G.level}${petStr} — ${G.dragon ? G.dragon.aliveCount : 0} scales from freedom.`, 3.5);
   burst(G.player.x, G.player.y, 14, 42, ['#54a8ff', '#fff', '#2f6fd6'], 260, 1, 3.6, 300, true);
 }
 function finishEnding() {
@@ -2238,9 +2250,6 @@ function updateHUD(force) {
   const P = G.player, st = G.stats, D = G.dragon, lcfg = curLvl(); if (!P || !D) return;
   setW($('hpfill'), P.hp / st.maxHp); setW($('shieldfill'), st.shieldMax > 0 ? P.shield / st.shieldMax : 0);
   setTxt($('hptext'), Math.ceil(P.hp) + ' / ' + Math.round(st.maxHp) + (P.shield > 0.5 ? '  🛡' + Math.ceil(P.shield) : ''));
-  const dashReady = P.dashCd <= 0;
-  setW($('dashfill'), dashReady ? 1 : 1 - P.dashCd / DASH_CD);
-  setTxt($('dashtext'), P.poisonT > 0 ? `☠️ POISON ${P.poisonT.toFixed(1)}s` : (P.curseFuryT > 0 ? `🩸 2× CURSE ${P.curseFuryT.toFixed(1)}s` : (P.furyT > 0 ? `⚡ FURY ${P.furyT.toFixed(1)}s` : (dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`))));
   const pb = G.powerBar;
   if (pb && $('powerfill')) {
     setW($('powerfill'), pb.curPct / 100);
@@ -2254,7 +2263,20 @@ function updateHUD(force) {
     let totalPicks = 0; for (const k in G.picks) totalPicks += G.picks[k] | 0;
     setTxt($('powertext'), pb.goldAlpha > 0.35 && pb.lastLabel ? `⚡ +${pb.lastGain} · ${pb.lastLabel}` : `⚡ POWER LV ${pb.rank} · ${totalPicks} RELICS`);
   }
-  if ($('dashbtn')) $('dashbtn').classList.toggle('cd', !dashReady);
+  const dArr = Array.isArray(P.dashCd) ? P.dashCd : [P.dashCd || 0, 0, 0];
+  const dReady = dArr.filter((c) => c <= 0).length;
+  const dp = $('dashcharges'), db = $('dashbtn');
+  if (dp) {
+    const dsig = dArr.map((c) => (c <= 0 ? '1' : '0')).join('');
+    if (dp._sig !== dsig) { dp._sig = dsig; dp.innerHTML = dArr.map((c) => `<span class="jump-pip${c <= 0 ? '' : ' cd'}"></span>`).join(''); }
+  }
+  if (db) {
+    db.classList.toggle('cd', dReady === 0);
+    const dRem = dArr.filter((c) => c > 0);
+    const dProg = dRem.length ? clamp(1 - Math.min(...dRem) / JUMP_CD, 0, 1) : 1;
+    db.style.setProperty('--p', dProg.toFixed(3));
+  }
+  setTxt($('dashcnt'), String(dReady));
   if ($('potionbtn')) $('potionbtn').classList.toggle('empty', P.potions <= 0); setTxt($('potioncnt'), String(P.potions));
   const ib = $('itembtn'), activeIt = P.itemId && ITEMS[P.itemId] ? ITEMS[P.itemId] : null;
   const bossMorphAvail = !activeIt && G.asc && G.asc.forbBossMorph;
@@ -2292,7 +2314,13 @@ function updateHUD(force) {
   if (jp && P.jumpCd) {
     const readyCnt = P.jumpCd.filter((c) => c <= 0).length, sig = P.jumpCd.map((c) => (c <= 0 ? '1' : '0')).join('');
     if (jp._sig !== sig) { jp._sig = sig; jp.innerHTML = P.jumpCd.map((c) => `<span class="jump-pip${c <= 0 ? '' : ' cd'}"></span>`).join(''); }
-    if (jb) jb.classList.toggle('empty', readyCnt === 0); setTxt($('jumpcnt'), String(readyCnt));
+    if (jb) {
+      jb.classList.toggle('empty', readyCnt === 0);
+      const jRem = P.jumpCd.filter((c) => c > 0);
+      const jProg = jRem.length ? clamp(1 - Math.min(...jRem) / JUMP_CD, 0, 1) : 1;
+      jb.style.setProperty('--p', jProg.toFixed(3));
+    }
+    setTxt($('jumpcnt'), String(readyCnt));
   }
 }
 function applyGraphicsSetting() { maxDpr = SETTINGS.graphics === 'low' ? 0.78 : SETTINGS.graphics === 'medium' ? 0.95 : 1.15; resize(); }
@@ -2418,6 +2446,18 @@ function update(dt) {
   if (G.bannerT > 0 && (G.bannerT -= dt) <= 0 && G.grace <= 0) $('banner').classList.remove('on');
   if (G.state === 'ending') { stepEffects(dt); if ((G.endT -= dt) <= 0) finishEnding(); return; }
   if (G.state !== 'playing') return;
+  if (G.fallCutscene) {
+    const fc = G.fallCutscene;
+    fc.t += dt;
+    if (!fc.entered && fc.t >= fc.dur * 0.68) {
+      fc.entered = true;
+      enterDarkSide(fc.fromX, fc.fromY);
+      shake(12); G.flash = 0.65;
+    }
+    if (fc.t >= fc.dur) G.fallCutscene = null;
+    stepEffects(dt);
+    return;
+  }
   G.time += dt;
   G.ghostRecT = (G.ghostRecT || 0) + dt;
   if (G.ghostRecT >= 0.5 && G.ghostPath && G.ghostPath.length < 258) {
@@ -2447,6 +2487,7 @@ function update(dt) {
   updateDarkSide(dt);
   updateArchitect(dt);
   updateChaos(dt);
+  if (typeof updateEmotionalMoments === 'function') updateEmotionalMoments(dt);
   updatePet(dt);
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active || fx.riderT > 0))) claimPendingUpgrade();

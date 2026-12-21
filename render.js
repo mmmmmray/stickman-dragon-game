@@ -473,8 +473,10 @@ function drawPlayer(P) {
   if (!riding) {
     for (const af of P.afterimages) { ctx.globalAlpha = (af.life / af.max) * 0.42; ctx.fillStyle = titan ? '#ffae38' : '#5ee8ff'; ctx.fillRect(af.x + SKX * af.y - 7, SKY * af.y - 34, 14, 26); }
     ctx.globalAlpha = 1;
-    const cdMax = (fx && fx.grappleT > 0) ? 1.1 : DASH_CD, dashFrac = P.dashCd <= 0 ? 1 : clamp(1 - P.dashCd / cdMax, 0, 1);
-    const shScale = clamp(1 - (P.z || 0) / 140, 0.45, 1), ch = CHARACTERS[P.charId], air = (P.z || 0) > 2;
+    const dArr = Array.isArray(P.dashCd) ? P.dashCd : [P.dashCd || 0];
+    const dRem = dArr.filter((c) => c > 0);
+    const dashFrac = dRem.length ? clamp(1 - Math.min(...dRem) / JUMP_CD, 0, 1) : 1;
+    const shScale = clamp(1 - (P.z || 0) / 140, 0.45, 1), ch = CHARACTERS[P.charId] || CHARACTERS.ronin, air = (P.z || 0) > 2;
     ctx.strokeStyle = air ? (walkable(G.M, P.x, P.y, false) ? 'rgba(95,255,215,0.92)' : 'rgba(255,88,42,0.92)')
       : ((fx && fx.grappleT > 0) ? (dashFrac >= 1 ? 'rgba(65,255,235,0.85)' : 'rgba(65,220,255,0.38)')
         : (ch && ch.tint ? ch.tint : (dashFrac >= 1 ? 'rgba(110,240,255,0.58)' : 'rgba(110,200,255,0.28)')));
@@ -488,49 +490,74 @@ function drawPlayer(P) {
   if (P.invul > 0 && Math.floor(G.time * 14) % 2 === 0 && P.hurtT > 0) ctx.globalAlpha = 0.4;
   const ax0 = Math.cos(P.aim) + SKX * Math.sin(P.aim), ay0 = SKY * Math.sin(P.aim), al = hyp(ax0, ay0) || 1, ax = ax0 / al, ay = ay0 / al;
   const bob = riding ? Math.sin(G.time * 11) * 1.6 : (P.moving ? Math.abs(Math.sin(P.walk)) * 2 : Math.sin(G.time * 3.2) * 0.6), recoil = P.muzzle > 0 ? 2.5 : 0;
-  ctx.strokeStyle = '#1854b8'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  const chDef = CHARACTERS[P.charId] || CHARACTERS.ronin, pal = chDef.pal || CHARACTERS.ronin.pal;
+  ctx.strokeStyle = pal.body; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
   const lw = (P.moving && !riding) ? Math.sin(P.walk) * 4.5 : 0;
   ctx.beginPath();
   if (riding) { ctx.moveTo(sx - 4, sy - 8); ctx.lineTo(sx - 9, sy + 1); ctx.moveTo(sx + 4, sy - 8); ctx.lineTo(sx + 9, sy + 1); }
-  else { ctx.moveTo(sx - 3, sy - 8); ctx.lineTo(sx - 3 + lw, sy - 0.5); ctx.moveTo(sx + 3, sy - 8); ctx.lineTo(sx + 3 - lw, sy - 0.5); }
+  else { ctx.moveTo(sx - 3.5, sy - 8); ctx.lineTo(sx - 3.5 + lw, sy - 0.5); ctx.moveTo(sx + 3.5, sy - 8); ctx.lineTo(sx + 3.5 - lw, sy - 0.5); }
   ctx.stroke();
   const drawGun = () => {
-    const gy0 = sy - 15 - bob - ay * recoil, gx0 = sx - ax * recoil, len = 16 + Math.min(6, st.pierce + st.damage / 20);
-    ctx.strokeStyle = '#23242e'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(gx0 + ax * 2, gy0 + ay * 2); ctx.lineTo(gx0 + ax * (len - 2), gy0 + ay * (len - 2)); ctx.stroke();
-    ctx.strokeStyle = st.chainLightning > 0 ? '#7ae8ff' : st.burnDps > 0 ? '#ff9632' : st.slowPct > 0 ? '#a8f0ff' : (activeCosmetic().gun || '#a8b0c4');
-    ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(gx0 + ax * 9, gy0 + ay * 9); ctx.lineTo(gx0 + ax * (len + 2), gy0 + ay * (len + 2)); ctx.stroke();
-    ctx.fillStyle = '#5bb8ff'; ctx.beginPath(); ctx.arc(gx0 + ax * 5, gy0 + ay * 5, 3.2, 0, TAU); ctx.fill();
+    const gy0 = sy - 15 - bob - ay * recoil, gx0 = sx - ax * recoil, len = 17 + Math.min(6, st.pierce + st.damage / 20);
+    ctx.strokeStyle = '#1b1d28'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(gx0 + ax * 2, gy0 + ay * 2); ctx.lineTo(gx0 + ax * (len - 2), gy0 + ay * (len - 2)); ctx.stroke();
+    ctx.strokeStyle = st.chainLightning > 0 ? '#7ae8ff' : st.burnDps > 0 ? '#ff9632' : st.slowPct > 0 ? '#a8f0ff' : (pal.glow || activeCosmetic().gun || '#a8b0c4');
+    ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(gx0 + ax * 9, gy0 + ay * 9); ctx.lineTo(gx0 + ax * (len + 3), gy0 + ay * (len + 3)); ctx.stroke();
+    ctx.fillStyle = pal.trim; ctx.beginPath(); ctx.arc(gx0 + ax * 5, gy0 + ay * 5, 3.3, 0, TAU); ctx.fill();
     if (P.muzzle > 0) ctx.drawImage(SPR.glowBullet, gx0 + ax * (len + 4) - 12, gy0 + ay * (len + 4) - 12, 24, 24);
   };
   const asc = G.asc, ascT = Math.max(asc ? asc.tier : 0, Math.min(6, Math.floor(G.level / 15)));
-  const isDK = P.charId === 'dragonkin';
+  const isDK = P.charId === 'dragonkin' || pal.hat === 'wings';
   if (ascT >= 1 || isDK) {
     const aCols = ['', 'glowOrange', 'glowGold', 'glowCyan', 'glowPurple', 'glowPurple', 'glowGold'];
     ctx.globalAlpha = 0.34 + 0.16 * Math.sin(G.time * 6);
     const gs = 46 + Math.max(1, ascT) * 8; ctx.drawImage(SPR[isDK && ascT < 2 ? 'glowGold' : (aCols[ascT] || 'glowGold')], sx - gs * 0.5, sy - gs * 0.68, gs, gs); ctx.globalAlpha = 1;
   }
   if (ascT >= 2 || isDK) {
-    // Flowing Ascended Warlord cape + energy wings (or Dragon-Kin golden wings!)
-    const wingSpan = (P.z > 2 || ascT >= 5) ? 24 + Math.max(2, ascT) * 3 : 14 + Math.max(2, ascT) * 1.5;
-    const flap = Math.sin(G.time * 10) * 5, wCol = isDK && ascT < 2 ? 'rgba(255,212,72,0.78)' : ascT >= 6 ? 'rgba(255,240,128,0.82)' : ascT >= 5 ? 'rgba(255,120,235,0.75)' : ascT >= 4 ? 'rgba(195,115,255,0.7)' : ascT >= 3 ? 'rgba(105,240,255,0.68)' : 'rgba(255,195,70,0.68)';
+    const wingSpan = (P.z > 2 || ascT >= 5) ? 24 + Math.max(2, ascT) * 3 : 16 + Math.max(2, ascT) * 1.5;
+    const flap = Math.sin(G.time * 10) * 5, wCol = isDK && ascT < 2 ? 'rgba(255,212,72,0.82)' : ascT >= 6 ? 'rgba(255,240,128,0.82)' : ascT >= 5 ? 'rgba(255,120,235,0.75)' : ascT >= 4 ? 'rgba(195,115,255,0.7)' : ascT >= 3 ? 'rgba(105,240,255,0.68)' : 'rgba(255,195,70,0.68)';
     ctx.fillStyle = wCol; ctx.beginPath();
     ctx.moveTo(sx - 4, sy - 20 - bob); ctx.lineTo(sx - wingSpan, sy - 32 - bob + flap); ctx.lineTo(sx - wingSpan * 0.72, sy - 11 - bob); ctx.closePath();
     ctx.moveTo(sx + 4, sy - 20 - bob); ctx.lineTo(sx + wingSpan, sy - 32 - bob + flap); ctx.lineTo(sx + wingSpan * 0.72, sy - 11 - bob); ctx.closePath(); ctx.fill();
   }
   if (ay < -0.2) drawGun();
-  const hImg = isDK ? SPR3D.heroDK : SPR3D.hero;
-  if (imgOk(hImg)) {
-    const hs = isDK ? 54 : 44;
-    ctx.drawImage(hImg, sx - hs * 0.5, sy - hs * 0.94 - bob, hs, hs);
-  } else {
-    ctx.drawImage(SPR.pBody, sx - 14, sy - 30 - bob); ctx.drawImage(SPR.pHead, sx - 15, sy - 41.5 - bob);
-    if (isDK) {
-      ctx.fillStyle = '#ffe46b'; ctx.strokeStyle = '#7a3a00'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.moveTo(sx - 5, sy - 35 - bob); ctx.lineTo(sx - 11, sy - 46 - bob); ctx.lineTo(sx - 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(sx + 5, sy - 35 - bob); ctx.lineTo(sx + 11, sy - 46 - bob); ctx.lineTo(sx + 1, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    ctx.fillStyle = ascT >= 6 ? '#fff49c' : ascT >= 4 ? '#e8a8ff' : '#fff'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 26.5 - bob + ay * 1.5, 2.5, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = ascT >= 5 ? '#ff2a9d' : '#0e1726'; for (const e of [-3.4, 3.4]) { ctx.beginPath(); ctx.arc(sx + e + ax * 3, sy - 26.5 - bob + ay * 2, 1.35, 0, TAU); ctx.fill(); }
+  // Custom 10-Hero Stylized Sprite
+  const capeWave = Math.sin(G.time * 9 + P.walk) * 3.5;
+  // Flowing cape / scarf behind torso
+  ctx.fillStyle = pal.trim; ctx.beginPath();
+  ctx.moveTo(sx - 7, sy - 22 - bob); ctx.lineTo(sx - 13 - ax * 5, sy - 6 - bob + capeWave);
+  ctx.lineTo(sx + 10 - ax * 5, sy - 5 - bob - capeWave * 0.6); ctx.lineTo(sx + 7, sy - 22 - bob); ctx.closePath(); ctx.fill();
+  // Armored torso + glowing core
+  ctx.fillStyle = pal.body; ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.roundRect(sx - 9, sy - 24 - bob, 18, 17, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.glow; ctx.beginPath(); ctx.arc(sx, sy - 16 - bob, 3.1, 0, TAU); ctx.fill();
+  // Head
+  ctx.fillStyle = pal.body; ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(sx, sy - 30 - bob, 8.5, 0, TAU); ctx.fill(); ctx.stroke();
+  // Hero-specific headwear / silhouette
+  if (pal.hat === 'kasa') {
+    ctx.fillStyle = '#c89b54'; ctx.strokeStyle = '#6b3e14'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(sx - 16, sy - 33 - bob); ctx.lineTo(sx, sy - 43 - bob); ctx.lineTo(sx + 16, sy - 33 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'visor') {
+    ctx.fillStyle = pal.glow; ctx.fillRect(sx - 6 + ax * 2, sy - 32.5 - bob, 12, 3.2);
+  } else if (pal.hat === 'horns' || pal.hat === 'dragon') {
+    ctx.fillStyle = pal.glow; ctx.strokeStyle = '#5a1a00'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(sx - 6, sy - 35 - bob); ctx.lineTo(sx - 12, sy - 45 - bob); ctx.lineTo(sx - 2, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx + 6, sy - 35 - bob); ctx.lineTo(sx + 12, sy - 45 - bob); ctx.lineTo(sx + 2, sy - 37 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'tricorn') {
+    ctx.fillStyle = '#3b2416'; ctx.strokeStyle = '#f4c553'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(sx - 13, sy - 35 - bob); ctx.lineTo(sx, sy - 44 - bob); ctx.lineTo(sx + 13, sy - 35 - bob); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'hood') {
+    ctx.fillStyle = pal.trim; ctx.beginPath(); ctx.moveTo(sx - 10, sy - 27 - bob); ctx.lineTo(sx, sy - 42 - bob); ctx.lineTo(sx + 10, sy - 27 - bob); ctx.closePath(); ctx.fill();
+  } else if (pal.hat === 'goggles') {
+    ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#14532d'; ctx.lineWidth = 1.2;
+    for (const e of [-3.6, 3.6]) { ctx.beginPath(); ctx.arc(sx + e + ax * 1.5, sy - 30.5 - bob, 3.1, 0, TAU); ctx.fill(); ctx.stroke(); }
+  } else if (pal.hat === 'halo') {
+    ctx.strokeStyle = pal.glow; ctx.lineWidth = 2; ell(sx, sy - 42 - bob, 9.5, 3.2); ctx.stroke();
+  }
+  // Glowing eyes (when not visor/goggles)
+  if (pal.hat !== 'visor' && pal.hat !== 'goggles') {
+    ctx.fillStyle = pal.glow;
+    for (const e of [-3.2, 3.2]) { ctx.beginPath(); ctx.arc(sx + e + ax * 2.2, sy - 30 - bob + ay * 1.2, 2.1, 0, TAU); ctx.fill(); }
   }
   if (ascT >= 2) {
     // Crown / Halo / Horns scaling with Ascension Tier 2 -> 6
@@ -1105,11 +1132,45 @@ function drawWorld() {
   if (G.chaosBosses && G.chaosBosses.length) {
     ctx.textAlign = 'center';
     for (const b of G.chaosBosses) {
-      const sx = b.x + SKX * b.y, sy = SKY * b.y - 12;
-      ctx.fillStyle = 'rgba(25,6,32,0.72)'; ctx.beginPath(); ctx.arc(sx, sy, 24, 0, TAU); ctx.fill();
-      ctx.strokeStyle = b.col; ctx.lineWidth = 2.4; ctx.stroke();
-      ctx.font = '900 24px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(b.emoji, sx, sy + 8);
-      hpBar(sx, sy - 28, 42, b.hp / b.maxHp, b.col);
+      const sx = b.x + SKX * b.y, sy = SKY * b.y - 12, sc = b.scale || 1;
+      if (b.dragonStyle) {
+        const flap = Math.sin(G.time * 8 + b.phase) * 10 * sc;
+        const bob = Math.sin(G.time * 4.5 + b.phase) * 5 * sc;
+        ctx.save(); ctx.translate(sx, sy + bob);
+        // Aura glow
+        ctx.globalAlpha = b.isFinalBoss ? 0.55 : 0.35;
+        ctx.fillStyle = b.col; ctx.beginPath(); ctx.arc(0, 0, 34 * sc, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+        // Serpentine tail
+        ctx.strokeStyle = b.col; ctx.lineWidth = 8 * sc; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 10 * sc); ctx.quadraticCurveTo(Math.sin(G.time * 6 + b.phase) * 24 * sc, 28 * sc, -Math.sin(G.time * 6 + b.phase) * 18 * sc, 42 * sc); ctx.stroke();
+        // Wings
+        ctx.fillStyle = b.col; ctx.strokeStyle = b.col2 || '#ffe066'; ctx.lineWidth = 2 * sc;
+        ctx.beginPath();
+        ctx.moveTo(-6 * sc, -4 * sc); ctx.lineTo(-42 * sc, -22 * sc + flap); ctx.lineTo(-28 * sc, 10 * sc); ctx.closePath();
+        ctx.moveTo(6 * sc, -4 * sc); ctx.lineTo(42 * sc, -22 * sc + flap); ctx.lineTo(28 * sc, 10 * sc); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        // Armored body & head
+        ctx.fillStyle = b.col; ctx.beginPath(); ctx.ellipse(0, 2 * sc, 15 * sc, 18 * sc, 0, 0, TAU); ctx.fill(); ctx.stroke();
+        // Horns
+        ctx.fillStyle = b.col2 || '#ffe066';
+        ctx.beginPath(); ctx.moveTo(-7 * sc, -12 * sc); ctx.lineTo(-16 * sc, -28 * sc); ctx.lineTo(-2 * sc, -15 * sc); ctx.closePath(); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(7 * sc, -12 * sc); ctx.lineTo(16 * sc, -28 * sc); ctx.lineTo(2 * sc, -15 * sc); ctx.closePath(); ctx.fill();
+        // Glowing eyes
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-5 * sc, -6 * sc, 3.2 * sc, 0, TAU); ctx.arc(5 * sc, -6 * sc, 3.2 * sc, 0, TAU); ctx.fill();
+        ctx.fillStyle = b.col2 || '#ffe066'; ctx.beginPath(); ctx.arc(-5 * sc, -6 * sc, 1.8 * sc, 0, TAU); ctx.arc(5 * sc, -6 * sc, 1.8 * sc, 0, TAU); ctx.fill();
+        ctx.restore();
+        hpBar(sx, sy - 34 * sc, Math.min(140, 48 * sc), b.hp / b.maxHp, b.col2 || b.col);
+        if (b.isFinalBoss) {
+          ctx.font = '900 13px system-ui,sans-serif'; ctx.fillStyle = '#f0abfc';
+          ctx.fillText('👾 ABYSSAL LEVIATHAN', sx, sy - 42 * sc);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(25,6,32,0.72)'; ctx.beginPath(); ctx.arc(sx, sy, 24, 0, TAU); ctx.fill();
+        ctx.strokeStyle = b.col; ctx.lineWidth = 2.4; ctx.stroke();
+        ctx.font = '900 24px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(b.emoji, sx, sy + 8);
+        hpBar(sx, sy - 28, 42, b.hp / b.maxHp, b.col);
+      }
     }
   }
   if (G.pet && G.pet.discovered && G.player && !G.player.dead) {
@@ -1585,6 +1646,60 @@ function drawOverlay() {
     const j = input.joy; ctx.globalAlpha = 0.42; ctx.fillStyle = '#140602'; ctx.beginPath(); ctx.arc(j.bx, j.by, 56, 0, TAU); ctx.fill(); ctx.strokeStyle = 'rgba(255,210,120,0.5)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffdf9a'; ctx.beginPath(); ctx.arc(j.bx + j.vx * 40, j.by + j.vy * 40, 24, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   }
+  if (G.lowHpPulse > 0.02 && G.state === 'playing') {
+    const vg = ctx.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.28, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(180, 14, 34, ${(0.22 + 0.16 * G.lowHpPulse).toFixed(3)})`);
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
+  }
+  if (G.fallCutscene) drawFallCutscene(G.fallCutscene);
+}
+function drawFallCutscene(fc) {
+  const p = clamp(fc.t / fc.dur, 0, 1);
+  const fade = p < 0.15 ? p / 0.15 : (p > 0.75 ? (1 - p) / 0.25 : 1);
+  ctx.save();
+  // Deep obsidian-violet abyss backdrop
+  const bg = ctx.createRadialGradient(cw * 0.5, ch * 0.5, 20, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
+  bg.addColorStop(0, `rgba(48, 12, 78, ${0.88 * fade})`);
+  bg.addColorStop(0.55, `rgba(18, 6, 32, ${0.94 * fade})`);
+  bg.addColorStop(1, `rgba(6, 2, 12, ${0.98 * fade})`);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch);
+  // Upward rushing speed lines & embers
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 26; i++) {
+    const x = ((i * 97 + 41) % 100) / 100 * cw;
+    const y = (ch - ((fc.t * (520 + (i % 5) * 110) + i * 130) % (ch + 160))) + 80;
+    ctx.strokeStyle = i % 3 === 0 ? `rgba(255,140,60,${0.45 * fade})` : `rgba(185,115,255,${0.4 * fade})`;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 62); ctx.stroke();
+  }
+  // Falling hero silhouette in center
+  const cx = cw * 0.5, cy = ch * (0.34 + p * 0.28);
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(fc.t * 8) * 0.35 + p * 1.4);
+  ctx.fillStyle = '#ffe5b4'; ctx.shadowColor = '#c47bff'; ctx.shadowBlur = 18;
+  ctx.beginPath(); ctx.arc(0, -14, 9, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#ff9852'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 14); ctx.moveTo(-12, -2); ctx.lineTo(12, 4); ctx.moveTo(0, 14); ctx.lineTo(-9, 26); ctx.moveTo(0, 14); ctx.lineTo(10, 24); ctx.stroke();
+  ctx.restore();
+  // Pet diving after you with glowing tether!
+  if (fc.hasPet) {
+    const px = cx + Math.sin(fc.t * 5) * 26 + 34, py = cy - 38 + Math.min(28, p * 44);
+    ctx.strokeStyle = `rgba(150, 235, 255, ${0.75 * fade})`; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = '#9cf4ff'; ctx.shadowColor = '#7cf4ff'; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(px, py, 9, 0, TAU); ctx.fill();
+  }
+  // Cinema letterbox bars
+  const barH = Math.round(ch * 0.11 * fade);
+  ctx.fillStyle = '#05020a';
+  ctx.fillRect(0, 0, cw, barH);
+  ctx.fillRect(0, ch - barH, cw, barH);
+  // Dramatic caption
+  ctx.shadowBlur = 0; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '900 18px system-ui, sans-serif'; ctx.fillStyle = `rgba(220, 175, 255, ${fade})`;
+  ctx.fillText('🌑 FALLING INTO THE DARK SIDE', cw * 0.5, barH * 0.5);
+  ctx.font = 'italic 700 15px system-ui, sans-serif'; ctx.fillStyle = `rgba(255, 238, 200, ${fade})`;
+  ctx.fillText(fc.line || '', cw * 0.5, ch - barH * 0.5);
+  ctx.restore();
 }
 
 let lastScoreVal = -1, lastScoreStr = '⭐ 0', lastCbCnt = -1, lastCbMult = -1, lastCbStr = '';

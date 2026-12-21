@@ -5544,7 +5544,7 @@ function drawOverlay() {
       ctx.textAlign = 'center'; ctx.font = '900 13px system-ui,sans-serif'; ctx.fillStyle = '#fff2c8'; ctx.fillText('⚠ DRAGON RIGHT BEHIND YOU!', cw * 0.5, ch - 34); ctx.globalAlpha = 1;
     }
   }
-  if (!drone && SETTINGS.showMinimap) {
+  if (false && !drone && SETTINGS.showMinimap) {
     const mm = G.R.mini, mw = Math.min(170, cw * 0.26), sc = mw / mm.width, mh = mm.height * sc;
     if (!G.R.miniLive) { const ml = document.createElement('canvas'); ml.width = mm.width; ml.height = mm.height; G.R.miniLive = ml; G.R.miniLiveCtx = ml.getContext('2d'); G.R.miniTick = -99; }
     if (tickCounter - G.R.miniTick >= 8 || tickCounter < G.R.miniTick) {

@@ -290,6 +290,10 @@
   #powerfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #1b9ee8, #4af2c6); transition: width 0.22s ease-out; }
   #powergold { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; opacity: 0; background: linear-gradient(90deg, #ffbe1a, #fff6b0); box-shadow: 0 0 14px rgba(255,220,75,0.95); pointer-events: none; }
   #powertext { font-size: 11px; letter-spacing: 0.3px; }
+  #forage-bar { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 26; display: none; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 999px; background: rgba(20,8,38,0.92); border: 1.5px solid #c68cff; box-shadow: 0 8px 26px rgba(0,0,0,0.65), 0 0 18px rgba(170,90,255,0.45); color: #f6e8ff; font-size: 12.5px; font-weight: 900; pointer-events: none; flex-wrap: wrap; justify-content: center; }
+  #forage-bar.on { display: flex; }
+  .fg-item { padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.08); border: 1px solid rgba(215,170,255,0.3); }
+  .fg-item.done { background: rgba(40,165,95,0.32); border-color: #72ffaa; color: #b8ffd6; }
   @media (max-width: 560px) { .wiz-chests, .ws-grid { grid-template-columns: 1fr; } #bounty-bar { display: none !important; } }
 </style>
 </head>
@@ -331,6 +335,7 @@
   </div>
 </div>
 <div id="banner"></div>
+<div id="forage-bar"></div>
 <div id="bounty-bar"></div>
 <div id="flash"></div>
 
@@ -458,7 +463,7 @@
     <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
       <button class="btn gamble" id="merchPuzzleBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">🧩 Trade 20% HP → Guaranteed Puzzle Piece</button>
       <button class="btn gamble" id="merchMythicBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">👑 Trade 20% HP → Instant 2× Mythic Relic</button>
-      <button class="btn gamble" id="merchCompassBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">🧭 Trade 15% HP → Golden Compass Trail to Staircase</button>
+      <button class="btn gamble" id="merchCompassBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">🧪 Trade 15% HP → +1 Missing Concoction Ingredient</button>
     </div>
     <button class="btn sec" id="merchLeaveBtn" type="button" style="margin:0;padding:8px 18px;font-size:13px;">✕ Leave in the Shadows</button>
   </div>
@@ -610,10 +615,10 @@
 <div id="online-toast"></div>
 <button id="journal-toast" type="button">🧩 Puzzle Piece Found — Click or Press [B] to View</button>
 
-<script src="upgrades.js?v=20261222"></script>
-<script src="journal.js?v=20261222"></script>
-<script src="meta.js?v=20261222"></script>
-<script src="core.js?v=20261222"></script>
-<script src="online.js?v=20261222"></script>
+<script src="upgrades.js?v=20261223"></script>
+<script src="journal.js?v=20261223"></script>
+<script src="meta.js?v=20261223"></script>
+<script src="core.js?v=20261223"></script>
+<script src="online.js?v=20261223"></script>
 </body>
 </html>

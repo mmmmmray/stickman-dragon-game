@@ -471,7 +471,7 @@ function hashSeed(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.lengt
 function getDailySeed() { return hashSeed('dragon-run-' + getDailyDateStr()); }
 function makeDefaultCombo() { return { count: 0, timer: 0, maxTimer: 3.2, mult: 1, meter: 0, text: '', textT: 0, col: '#7cf4ff' }; }
 function makeDefaultPowerBar() { return { pts: 0, rank: 1, prevPct: 0, curPct: 0, goldAlpha: 0, lastGain: 0, lastLabel: '' }; }
-function makeDefaultDarkSide() { return { active: false, stairs: null, merchant: null, merchantUsed: false, compass: false, t: 0 }; }
+function makeDefaultDarkSide() { return { active: false, recipe: null, forage: [], animals: [], drops: [], merchant: null, merchantUsed: false, t: 0 }; }
 function makeDefaultArchitect() { return { active: false, x: 0, y: 0, hp: 0, maxHp: 0, phase: 0, beamCd: 2.2, defeated: false }; }
 
 const G = {
@@ -1171,41 +1171,62 @@ function openJournalCodex() {
 }
 
 // ============================================================ DARK SIDE OF THE MAZE + SHADOW MERCHANT + ARCHITECT BOSS
+function renderForageBar() {
+  const fb = $('forage-bar'), ds = G.darkSide;
+  if (!fb) return;
+  if (!ds || !ds.active || !ds.recipe) { fb.classList.remove('on'); return; }
+  const r = ds.recipe;
+  const pill = (em, lbl, it) => `<span class="fg-item${it.have >= it.need ? ' done' : ''}">${em} ${lbl}: ${Math.min(it.have, it.need)}/${it.need}</span>`;
+  fb.innerHTML = `<span>🧪 REVIVAL CONCOCTION:</span>${pill('🍄', 'Glowshroom', r.mushroom)}${pill('🌿', 'Shadow Herb', r.plant)}${pill('🦴', 'Animal Part (Aim & Shoot!)', r.part)}`;
+  fb.classList.add('on');
+}
+function checkConcoctionReady() {
+  const ds = G.darkSide; if (!ds || !ds.active || !ds.recipe) return false;
+  const r = ds.recipe;
+  if (r.mushroom.have >= r.mushroom.need && r.plant.have >= r.plant.need && r.part.have >= r.part.need) {
+    exitDarkSide();
+    return true;
+  }
+  return false;
+}
 function enterDarkSide(fromX, fromY) {
   const M = G.M, P = G.player; if (!M || !P) return;
   const ds = G.darkSide || (G.darkSide = makeDefaultDarkSide());
   const nn = nearestNode(M, fromX ?? P.x, fromY ?? P.y);
   P.x = nodeX(M, nn); P.y = nodeY(M, nn);
   if (ds.active) { addText(P.x, P.y - 36, '🌑 SHADOW SLIP!', '#c28bff', 15); return; }
-  ds.active = true; ds.merchantUsed = false; ds.compass = false; ds.t = 0;
-  // Pick farthest maze node for the Ascending Staircase and a mid-distance node for the Shadow Merchant
-  let farN = 0, farD = -1, midN = 0, bestMid = 1e9;
-  for (let i = 0; i < M.N; i++) {
-    const d = hyp(nodeX(M, i) - P.x, nodeY(M, i) - P.y);
-    if (d > farD) { farD = d; farN = i; }
+  ds.active = true; ds.merchantUsed = false; ds.t = 0; ds.forage = []; ds.animals = []; ds.drops = [];
+  ds.recipe = { mushroom: { need: 2, have: 0 }, plant: { need: 2, have: 0 }, part: { need: 2, have: 0 } };
+  // Scatter mushrooms, plants, roaming shadow animals, and the Shadow Merchant across maze nodes
+  const nodes = [];
+  for (let i = 0; i < M.N; i++) if (i !== nn) nodes.push(i);
+  shuf(nodes, Math.random);
+  let ni = 0;
+  const pickPos = () => { const id = nodes[ni++ % Math.max(1, nodes.length)] ?? nn; return { x: nodeX(M, id), y: nodeY(M, id) }; };
+  for (let k = 0; k < 4; k++) { const pos = pickPos(); ds.forage.push({ kind: 'mushroom', emoji: '🍄', x: pos.x, y: pos.y }); }
+  for (let k = 0; k < 4; k++) { const pos = pickPos(); ds.forage.push({ kind: 'plant', emoji: '🌿', x: pos.x, y: pos.y }); }
+  const species = [{ emoji: '🦌', name: 'Shadow Stag', spd: 115, hp: 35 }, { emoji: '🐗', name: 'Shadow Boar', spd: 100, hp: 45 }, { emoji: '🐇', name: 'Shadow Hare', spd: 140, hp: 25 }];
+  for (let k = 0; k < 4; k++) {
+    const pos = pickPos(), sp = species[k % species.length], ang = Math.random() * TAU;
+    ds.animals.push({ emoji: sp.emoji, name: sp.name, x: pos.x, y: pos.y, vx: Math.cos(ang) * sp.spd, vy: Math.sin(ang) * sp.spd, spd: sp.spd, hp: sp.hp, maxHp: sp.hp, turnT: 1 + Math.random() * 1.5 });
   }
-  const targetMid = farD * 0.45;
-  for (let i = 0; i < M.N; i++) {
-    if (i === nn || i === farN) continue;
-    const d = hyp(nodeX(M, i) - P.x, nodeY(M, i) - P.y);
-    if (Math.abs(d - targetMid) < bestMid) { bestMid = Math.abs(d - targetMid); midN = i; }
-  }
-  ds.stairs = { x: nodeX(M, farN), y: nodeY(M, farN) };
-  ds.merchant = { x: nodeX(M, midN), y: nodeY(M, midN) };
+  ds.merchant = pickPos();
+  renderForageBar();
   burst(P.x, P.y, 12, 26, ['#8c38ff', '#d6a4ff', '#2a0845'], 190, 0.7, 3.4, 200, true);
   addRing(P.x, P.y, 10, 95, 0.5, '165,90,255');
   addText(P.x, P.y - 40, '🌑 DARK SIDE OF THE MAZE!', '#d6a4ff', 17);
-  banner('🌑 DARK SIDE OF THE MAZE — Find the Glowing Staircase to return (cannot attack Dragon here)!', 3.4);
+  banner('🌑 DARK SIDE — Forage 🍄 Mushrooms & 🌿 Herbs, aim & shoot Shadow Animals for 🦴 Parts to brew the Revival Concoction!', 4.0);
   sfx('bridge');
 }
 function exitDarkSide() {
   const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P) return;
-  ds.active = false; ds.stairs = null; ds.merchant = null; ds.compass = false;
-  P.invul = Math.max(P.invul, 1.6);
-  burst(P.x, P.y, 18, 30, ['#ffe878', '#7cf4ff', '#ffffff'], 220, 0.75, 3.4, 210, true);
-  addRing(P.x, P.y, 10, 105, 0.5, '255,232,120');
-  addText(P.x, P.y - 42, '✨ BACK ON THE RIGHT SIDE!', '#ffe878', 18);
-  banner('✨ ASCENDED TO THE RIGHT SIDE! You can attack the Dragon again!', 2.6);
+  ds.active = false; ds.forage = []; ds.animals = []; ds.drops = []; ds.merchant = null; ds.recipe = null;
+  renderForageBar();
+  P.invul = Math.max(P.invul, 1.8);
+  burst(P.x, P.y, 18, 36, ['#ffe878', '#72ffaa', '#7cf4ff', '#ffffff'], 240, 0.85, 3.6, 210, true);
+  addRing(P.x, P.y, 10, 115, 0.55, '114,255,170');
+  addText(P.x, P.y - 42, '🧪 CONCOCTION BREWED! REVIVED!', '#72ffaa', 18);
+  banner('🧪 REVIVAL CONCOCTION COMPLETE! You returned to the Right Side — Dragon vulnerable again!', 2.8);
   sfx('unlock');
 }
 function openMerchantModal() {
@@ -1236,19 +1257,77 @@ function merchantTrade(kind) {
   } else if (kind === 'mythic') {
     G.pending++; G.pendingQueue.push({ mode: 2, x: P.x, y: P.y });
     banner('🧙‍♂️ SHADOW MERCHANT: Granted 2× Mythic Relic!', 2.6);
-  } else if (kind === 'compass') {
-    ds.compass = true;
-    banner('🧭 GOLDEN COMPASS ACTIVE — Follow the trail straight to the Staircase!', 2.8);
+  } else if (kind === 'compass' && ds.recipe) {
+    const r = ds.recipe;
+    if (r.part.have < r.part.need) r.part.have++;
+    else if (r.mushroom.have < r.mushroom.need) r.mushroom.have++;
+    else if (r.plant.have < r.plant.need) r.plant.have++;
+    renderForageBar();
+    banner('🧪 SHADOW MERCHANT: Added +1 Concoction Ingredient!', 2.6);
   }
   sfx('pick');
   closeMerchantModal();
+  checkConcoctionReady();
   updateHUD(true);
   return true;
 }
 function updateDarkSide(dt) {
-  const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P || G.state !== 'playing') return;
+  const ds = G.darkSide, P = G.player, M = G.M; if (!ds || !ds.active || !P || !M || G.state !== 'playing') return;
   ds.t += dt;
-  if (ds.stairs && hyp(P.x - ds.stairs.x, P.y - ds.stairs.y) < 44) { exitDarkSide(); return; }
+  // 1) Forage mushrooms & shadow herbs by walking over them
+  for (let i = ds.forage.length - 1; i >= 0; i--) {
+    const f = ds.forage[i];
+    if (hyp(P.x - f.x, P.y - f.y) < 36) {
+      ds.forage.splice(i, 1);
+      if (ds.recipe && ds.recipe[f.kind]) ds.recipe[f.kind].have++;
+      burst(f.x, f.y, 10, 14, [f.kind === 'mushroom' ? '#d6a4ff' : '#72ffaa', '#fff'], 140, 0.5, 2.8, 160, true);
+      addText(f.x, f.y - 26, `+1 ${f.emoji}`, f.kind === 'mushroom' ? '#e6c2ff' : '#72ffaa', 15);
+      sfx('pick');
+      renderForageBar();
+      if (checkConcoctionReady()) return;
+    }
+  }
+  // 2) Oregon-Trail style roaming Shadow Animals (aim & shoot to hunt for Animal Parts!)
+  for (let i = ds.animals.length - 1; i >= 0; i--) {
+    const a = ds.animals[i];
+    if ((a.turnT -= dt) <= 0) {
+      const ang = Math.random() * TAU;
+      a.vx = Math.cos(ang) * a.spd; a.vy = Math.sin(ang) * a.spd; a.turnT = 1.2 + Math.random() * 1.6;
+    }
+    const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
+    if (circleWalkable(M, nx, ny, 14, true)) { a.x = nx; a.y = ny; }
+    else { a.vx = -a.vx; a.vy = -a.vy; a.turnT = 0.4; }
+    // Check player bullets hitting this animal
+    for (let bi = G.bullets.length - 1; bi >= 0; bi--) {
+      const b = G.bullets[bi];
+      if (hyp(b.x - a.x, b.y - a.y) < 26 + b.r) {
+        a.hp -= b.dmg;
+        burst(b.x, b.y, 12, 6, ['#ffe878', '#ff9466'], 120, 0.35, 2.4, 150, true);
+        swapPop(G.bullets, bi);
+        if (a.hp <= 0) {
+          ds.animals.splice(i, 1);
+          ds.drops.push({ emoji: '🦴', x: a.x, y: a.y });
+          burst(a.x, a.y, 14, 18, ['#ffe878', '#ffad48', '#ffffff'], 170, 0.6, 3, 180, true);
+          addText(a.x, a.y - 28, `🎯 ${a.name} HUNTED! +🦴`, '#ffe878', 15);
+          sfx('kill');
+          break;
+        }
+      }
+    }
+  }
+  // 3) Collect dropped Animal Parts
+  for (let i = ds.drops.length - 1; i >= 0; i--) {
+    const d = ds.drops[i];
+    if (hyp(P.x - d.x, P.y - d.y) < 40) {
+      ds.drops.splice(i, 1);
+      if (ds.recipe) ds.recipe.part.have++;
+      burst(d.x, d.y, 10, 14, ['#ffe878', '#ffffff'], 140, 0.5, 2.8, 160, true);
+      addText(d.x, d.y - 26, '+1 🦴 ANIMAL PART', '#ffe878', 15);
+      sfx('pick');
+      renderForageBar();
+      if (checkConcoctionReady()) return;
+    }
+  }
   if (ds.merchant && !ds.merchantUsed && hyp(P.x - ds.merchant.x, P.y - ds.merchant.y) < 46) openMerchantModal();
 }
 function startArchitectBoss() {
@@ -4645,34 +4724,41 @@ function drawWorld() {
     ctx.globalAlpha = 1;
   }
   if (G.darkSide && G.darkSide.active) {
-    const ds = G.darkSide, P = G.player;
+    const ds = G.darkSide;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = 'rgba(14, 5, 32, 0.44)';
     ctx.fillRect(0, 0, W, H);
     ctx.restore();
-    // Golden Compass Trail from player to staircase
-    if (ds.compass && ds.stairs && P) {
-      const psx = P.x + SKX * P.y, psy = SKY * P.y - 10;
-      const ssx = ds.stairs.x + SKX * ds.stairs.y, ssy = SKY * ds.stairs.y - 10;
-      ctx.save();
-      ctx.strokeStyle = '#ffe26a'; ctx.lineWidth = 3; ctx.setLineDash([8, 8]);
-      ctx.beginPath(); ctx.moveTo(psx, psy); ctx.lineTo(ssx, ssy); ctx.stroke();
-      ctx.restore();
+    ctx.textAlign = 'center';
+    // Glowing Mushrooms & Shadow Herbs
+    for (const f of ds.forage) {
+      const sx = f.x + SKX * f.y, sy = SKY * f.y;
+      const col = f.kind === 'mushroom' ? '#d6a4ff' : '#72ffaa';
+      ctx.fillStyle = f.kind === 'mushroom' ? 'rgba(180,110,255,0.22)' : 'rgba(90,255,160,0.22)';
+      ctx.beginPath(); ctx.arc(sx, sy, 18 + Math.sin(ds.t * 4) * 2, 0, TAU); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.font = '900 20px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText(f.emoji, sx, sy + 7);
     }
-    // Glowing Ascending Staircase
-    if (ds.stairs) {
-      const sx = ds.stairs.x + SKX * ds.stairs.y, sy = SKY * ds.stairs.y;
-      const pulse = 1 + Math.sin(ds.t * 5) * 0.14;
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 232, 120, 0.22)';
-      ctx.beginPath(); ctx.arc(sx, sy, 34 * pulse, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#ffe878'; ctx.lineWidth = 2.6; ctx.stroke();
-      ctx.textAlign = 'center'; ctx.font = '900 26px system-ui,sans-serif'; ctx.fillStyle = '#fff';
-      ctx.fillText('🪜', sx, sy + 8);
-      ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#ffe878';
-      ctx.fillText('ASCEND TO RIGHT SIDE', sx, sy - 26);
-      ctx.restore();
+    // Roaming Shadow Animals (Oregon-Trail hunting targets)
+    for (const a of ds.animals) {
+      const sx = a.x + SKX * a.y, sy = SKY * a.y;
+      ctx.fillStyle = 'rgba(255,180,90,0.22)';
+      ctx.beginPath(); ctx.arc(sx, sy, 20, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ffbe66'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.font = '900 22px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText(a.emoji, sx, sy + 7);
+      if (a.hp < a.maxHp) hpBar(sx, sy - 22, 34, a.hp / a.maxHp, '#ffbe66');
+    }
+    // Dropped Animal Parts
+    for (const d of ds.drops) {
+      const sx = d.x + SKX * d.y, sy = SKY * d.y;
+      ctx.fillStyle = 'rgba(255,232,120,0.28)';
+      ctx.beginPath(); ctx.arc(sx, sy, 18 + Math.sin(ds.t * 6) * 2.5, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ffe878'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.font = '900 20px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText(d.emoji, sx, sy + 7);
     }
     // Shadow Merchant
     if (ds.merchant && !ds.merchantUsed) {

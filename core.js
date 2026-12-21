@@ -470,16 +470,17 @@ function getDailyDateStr() { const d = new Date(); return d.getFullYear() + '-' 
 function hashSeed(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return (h % 2147483646) + 1; }
 function getDailySeed() { return hashSeed('dragon-run-' + getDailyDateStr()); }
 function makeDefaultCombo() { return { count: 0, timer: 0, maxTimer: 3.2, mult: 1, meter: 0, text: '', textT: 0, col: '#7cf4ff' }; }
+function makeDefaultPowerBar() { return { pts: 0, rank: 1, prevPct: 0, curPct: 0, goldAlpha: 0, lastGain: 0, lastLabel: '' }; }
 
 const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
   time: 0, M: null, R: null, player: null, stats: null, dragon: null,
   chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
-  parts: [], texts: [], arcs: [], rings: [], beams: [], embers: [],
+  parts: [], texts: [], arcs: [], rings: [], beams: [], embers: [], chestReveals: [],
   opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], ascDeck: [], offers: null, shake: 0, flash: 0,
   cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, poisonTimer: 6.5, minionTimer: 8, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, score: 0, seed: 0, seedMode: 'random', customSeedStr: '', banner: '', bannerT: 0,
-  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), asc: makeDefaultAsc(),
+  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), powerBar: makeDefaultPowerBar(), asc: makeDefaultAsc(),
   fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(), debug: {},
 };
 try { const bl = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); G.bestLevel = HISTORY.bestLevel = Math.max(bl, HISTORY.bestLevel || 1); } catch (e) { /* ignore */ }
@@ -577,7 +578,8 @@ function newGame(isPreview, carryOver) {
   if (!prevP) applyCharStats(P, P.charId);
   Object.assign(G, {
     player: P, stats: P.stats, time: 0, chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
-    parts: [], texts: [], arcs: [], rings: [], beams: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
+    parts: [], texts: [], arcs: [], rings: [], beams: [], chestReveals: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
+    powerBar: carryOver && G.powerBar ? G.powerBar : makeDefaultPowerBar(),
     picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], ascDeck: carryOver ? (G.ascDeck || []) : [], offers: null, shake: 0, flash: 0,
     dragonTamer: carryOver ? (G.dragonTamer || 0) : 0, forbidden: carryOver ? (G.forbidden || []) : [], wizard: { open: false, chests: [] }, journalPage: null,
     journalDrops: [], portals: null, miniWyrm: null, keylessVaults: 0, floodUnscathed: false, lastFoundJournal: null,
@@ -707,8 +709,8 @@ function spawnChest() {
 }
 function openChest(ch) {
   const i = G.chests.indexOf(ch); if (i < 0) return;
-  G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push(1);
-  if (G.gambleStreak > 0) { G.pending++; G.pendingQueue.push(1); }
+  G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push({ mode: 1, x: ch.x, y: ch.y });
+  if (G.gambleStreak > 0) { G.pending++; G.pendingQueue.push({ mode: 1, x: ch.x, y: ch.y }); }
   G.farTimer += 3.5; addCombo('chest', 60); trackBounty('chests', 1);
   if (G.asc && G.asc.vaultMastery > 0) G.asc.vaultBonus *= (1 + G.asc.vaultMastery);
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
@@ -719,8 +721,8 @@ function crackVault(ch, smashed) {
   const i = G.chests.indexOf(ch); if (i < 0) return false;
   const kc = KEY_COLORS[ch.keyColor] || KEY_COLORS.ruby;
   if (!smashed) { if (!G.player || !G.player.keys || (G.player.keys[ch.keyColor] || 0) <= 0) return false; G.player.keys[ch.keyColor]--; renderKeyRing(); }
-  G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push(2);
-  if (G.gambleStreak > 0) { G.pending++; G.pendingQueue.push(2); }
+  G.chests.splice(i, 1); G.opened++; G.pending++; G.pendingQueue.push({ mode: 2, x: ch.x, y: ch.y });
+  if (G.gambleStreak > 0) { G.pending++; G.pendingQueue.push({ mode: 2, x: ch.x, y: ch.y }); }
   G.farTimer += 4.5;
   if (G.asc && G.asc.vaultMastery > 0) G.asc.vaultBonus *= (1 + G.asc.vaultMastery);
   addCombo('vault', smashed ? 200 : 180); trackBounty('chests', 1); triggerHitStop(smashed ? 0.05 : 0.04);
@@ -3169,16 +3171,52 @@ function drawSingleUpgrade(mode) {
   if (ascAvail && (isVault || Math.random() < 0.72)) return drawAscCard(isVault);
   return ups[drawCard(isVault)];
 }
+function boostPowerBar(up, mult) {
+  const pb = G.powerBar || (G.powerBar = makeDefaultPowerBar());
+  const w = up.ascTier ? 3.5 : (up.tier === 'mythic' ? 2.5 : (up.tier === 'rare' ? 1.5 : 1));
+  const gain = Math.round(w * mult * 10) / 10;
+  const perRank = 12;
+  const oldRank = Math.floor(pb.pts / perRank) + 1;
+  const oldPct = (pb.pts % perRank) / perRank * 100;
+  pb.pts += gain;
+  const newRank = Math.floor(pb.pts / perRank) + 1;
+  const newPct = (pb.pts % perRank) / perRank * 100;
+  pb.rank = newRank;
+  pb.prevPct = newRank > oldRank ? 0 : oldPct;
+  pb.curPct = Math.max(pb.prevPct + 2, newPct || (newRank > oldRank ? 100 : 0));
+  if (pb.curPct > 100) pb.curPct = 100;
+  pb.goldAlpha = 1;
+  pb.lastGain = gain;
+  pb.lastLabel = `${mult > 1 ? '2× ' : ''}${up.emoji} ${up.name}`;
+}
+function spawnChestReveal(x, y, up, mult) {
+  if (!G.chestReveals) G.chestReveals = [];
+  const col = up.ascTier ? '#ffe878' : (up.tier === 'mythic' ? '#f3b8ff' : (up.tier === 'rare' ? '#6de8ff' : '#ffd858'));
+  G.chestReveals.push({ x, y, emoji: up.emoji, name: (mult > 1 ? '2× ' : '') + up.name, col, mult, t: 0, dur: 1.55 });
+  if (G.chestReveals.length > 6) G.chestReveals.shift();
+  addRing(x, y, 6, 68, 0.55, up.tier === 'mythic' ? '243,184,255' : '255,220,90');
+  burst(x, y, 24, 18, ['#fff8c8', '#ffd84a', col], 170, 0.85, 3.2, 220, true);
+}
 function claimPendingUpgrade() {
   while (G.pending > 0 && G.state === 'playing') {
-    const mode = G.pendingQueue.length ? G.pendingQueue.shift() : 1, mult = mode === 2 ? 2 : 1;
+    const raw = G.pendingQueue.length ? G.pendingQueue.shift() : 1;
+    const isObj = raw && typeof raw === 'object';
+    const mode = isObj ? (raw.mode || 1) : raw, mult = mode === 2 ? 2 : 1;
+    const rx = isObj && Number.isFinite(raw.x) ? raw.x : G.player.x;
+    const ry = isObj && Number.isFinite(raw.y) ? raw.y : G.player.y;
     const up = drawSingleUpgrade(mode);
     if (!up) { G.pending = Math.max(0, G.pending - 1); continue; }
     for (let k = 0; k < mult; k++) applyUpgrade(up);
+    boostPowerBar(up, mult);
+    spawnChestReveal(rx, ry, up, mult);
     let bonusUp = null;
     if (G.asc && G.asc.forbFateDice) {
       bonusUp = drawSingleUpgrade(mode);
-      if (bonusUp) for (let k = 0; k < mult; k++) applyUpgrade(bonusUp);
+      if (bonusUp) {
+        for (let k = 0; k < mult; k++) applyUpgrade(bonusUp);
+        boostPowerBar(bonusUp, mult);
+        spawnChestReveal(rx + 26, ry - 10, bonusUp, mult);
+      }
     }
     G.pending = Math.max(0, G.pending - 1);
     G.lastClaimed = { id: up.id, name: up.name, tier: up.tier || 'common', ascTier: up.ascTier || 0, mode, mult, bonusId: bonusUp ? bonusUp.id : null };
@@ -3245,6 +3283,19 @@ function updateHUD(force) {
   const dashReady = P.dashCd <= 0;
   setW($('dashfill'), dashReady ? 1 : 1 - P.dashCd / DASH_CD);
   setTxt($('dashtext'), P.poisonT > 0 ? `☠️ POISON ${P.poisonT.toFixed(1)}s` : (P.curseFuryT > 0 ? `🩸 2× CURSE ${P.curseFuryT.toFixed(1)}s` : (P.furyT > 0 ? `⚡ FURY ${P.furyT.toFixed(1)}s` : (dashReady ? '💨 DASH READY [SPACE]' : `DASH ${P.dashCd.toFixed(1)}s`))));
+  const pb = G.powerBar;
+  if (pb && $('powerfill')) {
+    setW($('powerfill'), pb.curPct / 100);
+    const pg = $('powergold');
+    if (pg) {
+      pg.style.left = pb.prevPct.toFixed(1) + '%';
+      pg.style.width = Math.max(0, pb.curPct - pb.prevPct).toFixed(1) + '%';
+      pg.style.opacity = pb.goldAlpha.toFixed(3);
+    }
+    if ($('powerbar')) $('powerbar').classList.toggle('glow', pb.goldAlpha > 0.08);
+    let totalPicks = 0; for (const k in G.picks) totalPicks += G.picks[k] | 0;
+    setTxt($('powertext'), pb.goldAlpha > 0.35 && pb.lastLabel ? `⚡ +${pb.lastGain} · ${pb.lastLabel}` : `⚡ POWER LV ${pb.rank} · ${totalPicks} RELICS`);
+  }
   if ($('dashbtn')) $('dashbtn').classList.toggle('cd', !dashReady);
   if ($('potionbtn')) $('potionbtn').classList.toggle('empty', P.potions <= 0); setTxt($('potioncnt'), String(P.potions));
   const ib = $('itembtn'), activeIt = P.itemId && ITEMS[P.itemId] ? ITEMS[P.itemId] : null;
@@ -3442,6 +3493,10 @@ function stepEffects(dt) {
     if (p.z < 0 && p.grav > 0) { p.z = 0; p.vz *= -0.35; p.vx *= 0.7; p.vy *= 0.7; }
   }
   for (let i = G.texts.length - 1; i >= 0; i--) { const t = G.texts[i]; t.y += t.vy * dt * 0.5; if ((t.life -= dt) <= 0) swapPop(G.texts, i); }
+  if (G.chestReveals && G.chestReveals.length) {
+    for (let i = G.chestReveals.length - 1; i >= 0; i--) { if ((G.chestReveals[i].t += dt) >= G.chestReveals[i].dur) swapPop(G.chestReveals, i); }
+  }
+  if (G.powerBar && G.powerBar.goldAlpha > 0) G.powerBar.goldAlpha = Math.max(0, G.powerBar.goldAlpha - dt / 1.65);
   for (let i = G.arcs.length - 1; i >= 0; i--) if ((G.arcs[i].life -= dt) <= 0) swapPop(G.arcs, i);
   for (let i = G.rings.length - 1; i >= 0; i--) if ((G.rings[i].life -= dt) <= 0) swapPop(G.rings, i);
   for (let i = G.beams.length - 1; i >= 0; i--) if ((G.beams[i].life -= dt) <= 0) swapPop(G.beams, i);
@@ -4436,6 +4491,55 @@ function drawWorld() {
       if (qa !== lastA) { lastA = qa; ctx.globalAlpha = qa; }
       if (p.col !== lastCol) { lastCol = p.col; ctx.fillStyle = p.col; }
       ctx.fillRect(sx - p.size * 0.5, sy - p.size * 0.5, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (G.chestReveals && G.chestReveals.length) {
+    ctx.textAlign = 'center';
+    for (const r of G.chestReveals) {
+      const p = clamp(r.t / r.dur, 0, 1);
+      const sx = r.x + SKX * r.y, sy = SKY * r.y;
+      if (!inView(sx, sy - 50, 90)) continue;
+      const fade = p > 0.72 ? clamp(1 - (p - 0.72) / 0.28, 0, 1) : 1;
+      const pop = p < 0.35 ? (1 + 0.35 * Math.sin((p / 0.35) * Math.PI)) * (p / 0.35) : 1;
+      const lift = 22 + 54 * Math.min(1, p / 0.36) + (p > 0.36 ? Math.sin(p * 14) * 3.5 + (p - 0.36) * 18 : 0);
+      // 1) Golden light pillar rising from broken chest
+      if (p < 0.78) {
+        const ba = (1 - p / 0.78) * 0.52;
+        const bw = (28 - p * 18) * (r.mult > 1 ? 1.25 : 1);
+        ctx.globalAlpha = ba;
+        ctx.fillStyle = r.col;
+        ctx.fillRect(sx - bw * 0.5, sy - 115, bw, 118);
+        ctx.fillStyle = '#fff9d6';
+        ctx.fillRect(sx - bw * 0.22, sy - 110, bw * 0.44, 112);
+      }
+      // 2) Rotating golden sunburst & glowing medallion behind revealed item
+      const iy = sy - lift;
+      ctx.save();
+      ctx.translate(sx, iy);
+      ctx.globalAlpha = fade * 0.85;
+      ctx.rotate(r.t * 2.8);
+      ctx.fillStyle = r.col;
+      const rayR = (24 + Math.sin(r.t * 10) * 3) * pop;
+      for (let k = 0; k < 8; k++) {
+        ctx.rotate(TAU / 8);
+        ctx.beginPath(); ctx.moveTo(0, -rayR); ctx.lineTo(3.5, -6); ctx.lineTo(-3.5, -6); ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+      ctx.globalAlpha = fade * 0.92;
+      ctx.fillStyle = 'rgba(20,8,4,0.78)';
+      ctx.beginPath(); ctx.arc(sx, iy, 18 * pop, 0, TAU); ctx.fill();
+      ctx.strokeStyle = r.col; ctx.lineWidth = 2.4; ctx.stroke();
+      // 3) Revealed item emoji + floating name pill
+      ctx.globalAlpha = fade;
+      ctx.font = `900 ${Math.max(12, Math.round(22 * pop))}px system-ui,sans-serif`;
+      ctx.fillStyle = '#fff';
+      ctx.fillText(r.emoji, sx, iy + 7 * pop);
+      ctx.font = '900 12px system-ui,sans-serif';
+      ctx.fillStyle = 'rgba(16,6,2,0.88)';
+      ctx.fillText(r.name, sx + 1, iy + 27);
+      ctx.fillStyle = r.col;
+      ctx.fillText(r.name, sx, iy + 26);
     }
     ctx.globalAlpha = 1;
   }

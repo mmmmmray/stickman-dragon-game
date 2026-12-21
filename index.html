@@ -285,6 +285,11 @@
   .b-pill { background: rgba(18,8,5,0.74); border: 1px solid rgba(255,205,115,0.35); border-radius: 8px; padding: 3px 8px; font-size: 10.5px; font-weight: 800; color: #ffebd0; display: flex; justify-content: space-between; gap: 6px; }
   .b-pill.done { border-color: #6bff95; color: #9effb8; background: rgba(12,48,22,0.78); text-decoration: line-through; }
   .shard-reward { margin: 6px 0 2px; font-size: 13.5px; font-weight: 900; color: #ffd46b; }
+  .power-bar { height: 20px; border-color: rgba(110,235,255,0.42); transition: border-color 0.25s, box-shadow 0.25s; }
+  .power-bar.glow { border-color: #ffe26a; box-shadow: 0 0 14px rgba(255,212,64,0.65); }
+  #powerfill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #1b9ee8, #4af2c6); transition: width 0.22s ease-out; }
+  #powergold { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; opacity: 0; background: linear-gradient(90deg, #ffbe1a, #fff6b0); box-shadow: 0 0 14px rgba(255,220,75,0.95); pointer-events: none; }
+  #powertext { font-size: 11px; letter-spacing: 0.3px; }
   @media (max-width: 560px) { .wiz-chests, .ws-grid { grid-template-columns: 1fr; } #bounty-bar { display: none !important; } }
 </style>
 </head>
@@ -295,6 +300,7 @@
   <div id="hud-left">
     <div class="bar"><i id="hpfill"></i><i id="shieldfill"></i><span id="hptext">100 / 100</span></div>
     <div class="bar dash-bar"><i id="dashfill"></i><span id="dashtext">DASH READY [SPACE]</span></div>
+    <div class="bar power-bar" id="powerbar"><i id="powerfill"></i><i id="powergold"></i><span id="powertext">⚡ POWER LV 1 · 0 RELICS</span></div>
   </div>
   <div id="upgrades"></div>
   <div id="hud-mid">
@@ -587,10 +593,10 @@
 <div id="online-toast"></div>
 <button id="journal-toast" type="button">📖 0.01% Journal Found — Click or Press [B] to Read</button>
 
-<script src="upgrades.js?v=20261220"></script>
-<script src="journal.js?v=20261220"></script>
-<script src="meta.js?v=20261220"></script>
-<script src="core.js?v=20261220"></script>
-<script src="online.js?v=20261220"></script>
+<script src="upgrades.js?v=20261221"></script>
+<script src="journal.js?v=20261221"></script>
+<script src="meta.js?v=20261221"></script>
+<script src="core.js?v=20261221"></script>
+<script src="online.js?v=20261221"></script>
 </body>
 </html>

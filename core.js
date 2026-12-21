@@ -471,6 +471,8 @@ function hashSeed(str) { let h = 2166136261 >>> 0; for (let i = 0; i < str.lengt
 function getDailySeed() { return hashSeed('dragon-run-' + getDailyDateStr()); }
 function makeDefaultCombo() { return { count: 0, timer: 0, maxTimer: 3.2, mult: 1, meter: 0, text: '', textT: 0, col: '#7cf4ff' }; }
 function makeDefaultPowerBar() { return { pts: 0, rank: 1, prevPct: 0, curPct: 0, goldAlpha: 0, lastGain: 0, lastLabel: '' }; }
+function makeDefaultDarkSide() { return { active: false, stairs: null, merchant: null, merchantUsed: false, compass: false, t: 0 }; }
+function makeDefaultArchitect() { return { active: false, x: 0, y: 0, hp: 0, maxHp: 0, phase: 0, beamCd: 2.2, defeated: false }; }
 
 const G = {
   state: 'title', difficulty: 'normal', level: 1, bestLevel: 1, levelCfg: levelCfg(1),
@@ -480,7 +482,7 @@ const G = {
   opened: 0, pending: 0, pendingQueue: [], picks: {}, deck: [], vaultDeck: [], ascDeck: [], offers: null, shake: 0, flash: 0,
   cam: { x: 0, y: 0 }, grace: 0, chestTimer: 0, pickupTimer: 10, poisonTimer: 6.5, minionTimer: 8, segDropCounter: 0, farTimer: 0,
   kills: 0, dmgDealt: 0, score: 0, seed: 0, seedMode: 'random', customSeedStr: '', banner: '', bannerT: 0,
-  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), powerBar: makeDefaultPowerBar(), asc: makeDefaultAsc(),
+  bossPhase: 1, hitStopT: 0, combo: makeDefaultCombo(), powerBar: makeDefaultPowerBar(), darkSide: makeDefaultDarkSide(), architect: makeDefaultArchitect(), asc: makeDefaultAsc(),
   fp: { active: false, t: 0, dur: 18, yaw: 0, bob: 0, target: null }, fx: makeDefaultFx(), debug: {},
 };
 try { const bl = Math.max(1, parseInt(localStorage.getItem('dragon_run_best_lvl') || '1', 10) || 1); G.bestLevel = HISTORY.bestLevel = Math.max(bl, HISTORY.bestLevel || 1); } catch (e) { /* ignore */ }
@@ -580,6 +582,7 @@ function newGame(isPreview, carryOver) {
     player: P, stats: P.stats, time: 0, chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
     parts: [], texts: [], arcs: [], rings: [], beams: [], chestReveals: [], opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
     powerBar: carryOver && G.powerBar ? G.powerBar : makeDefaultPowerBar(),
+    darkSide: makeDefaultDarkSide(), architect: makeDefaultArchitect(),
     picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], ascDeck: carryOver ? (G.ascDeck || []) : [], offers: null, shake: 0, flash: 0,
     dragonTamer: carryOver ? (G.dragonTamer || 0) : 0, forbidden: carryOver ? (G.forbidden || []) : [], wizard: { open: false, chests: [] }, journalPage: null,
     journalDrops: [], portals: null, miniWyrm: null, keylessVaults: 0, floodUnscathed: false, lastFoundJournal: null,
@@ -876,8 +879,10 @@ function updateJump(dt) {
       if (grabbed) break;
     }
     if (!grabbed) {
-      const sx = P.x, sy = P.y, nn = nearestNode(M, P.x, P.y); P.x = nodeX(M, nn); P.y = nodeY(M, nn);
-      hurtPlayer(Math.round(20 * curLvl().dmgMult)); burst(sx, sy, 6, 24, ['#ff6014', '#ffe066', '#ff2800'], 200, 0.58, 3.4, 220, true); addText(P.x, P.y - 38, '🌋 FELL IN LAVA!', '#ff8c3a', 17); return;
+      const sx = P.x, sy = P.y;
+      hurtPlayer(Math.round(14 * curLvl().dmgMult));
+      enterDarkSide(sx, sy);
+      return;
     }
   }
   burst(P.x, P.y, 2, 10, ['#d8c4a8', '#7cf4ff'], 95, 0.28, 2.4, 180, false);
@@ -1106,13 +1111,19 @@ function showJournalPage(page, fromCodex) {
   if (!page) return false;
   G.journalPage = page;
   G._journalFromCodex = !!fromCodex;
-  if (window.DRAGON_JOURNAL) window.DRAGON_JOURNAL.savePageId(page.id);
-  const b = $('jBadge'), t = $('jTitle'), m = $('jMeta'), bd = $('jBody'), ps = $('jPs');
-  if (b) b.textContent = `📖 DRAGON'S JOURNAL · ${page.code} · 0.01% ULTRA-RARE DROP`;
+  const J = window.DRAGON_JOURNAL;
+  if (J) J.savePageId(page.id);
+  const col = J ? J.loadCollection() : [], tot = J ? J.TOTAL_PAGES : 250, done = J && J.isPuzzleComplete();
+  const b = $('jBadge'), t = $('jTitle'), m = $('jMeta'), bd = $('jBody'), ps = $('jPs'), prog = $('puzzleProg'), ab = $('puzzleArchitectBtn');
+  if (b) b.textContent = `🧩 SKY-MAP PUZZLE · ${page.code}`;
   if (t) t.textContent = page.title;
   if (m) m.textContent = `${page.eraTitle} (${page.years})  •  ${page.date}  •  Mood: ${page.mood}`;
   if (bd) bd.innerHTML = page.body.map((p) => `<p>${p}</p>`).join('');
   if (ps) ps.textContent = page.postscript || '';
+  if (prog) prog.innerHTML = done
+    ? `✨ <b>SKY-MAP PUZZLE COMPLETE (${col.length}/${tot})!</b> The mural reveals the hidden northern coordinate of <b>THE ARCHITECT OF THE SKY</b>!`
+    : `🧩 <b>PUZZLE PROGRESS: ${col.length} / ${tot}</b> — Combine all ${tot} pieces to reveal the hidden secret of the Northern Sky!`;
+  if (ab) ab.style.display = done ? 'inline-block' : 'none';
   G.state = 'journal';
   showScreen('journalmodal');
   return true;
@@ -1128,16 +1139,28 @@ function closeJournalModal() {
 
 function openJournalCodex() {
   const J = window.DRAGON_JOURNAL; if (!J) return;
-  const col = J.loadCollection();
-  const cnt = $('codexCount'), list = $('codexList');
-  if (cnt) cnt.textContent = `${col.length} / ${J.TOTAL_PAGES.toLocaleString()} unique pages discovered (0.01% chance per page)`;
+  const col = J.loadCollection(), tot = J.TOTAL_PAGES, done = J.isPuzzleComplete();
+  const cnt = $('codexCount'), list = $('codexList'), mural = $('puzzleMural'), ab = $('codexArchitectBtn');
+  if (cnt) cnt.textContent = done
+    ? `✨ ${col.length} / ${tot} PUZZLE COMPLETE! The Architect of the Sky awaits!`
+    : `${col.length} / ${tot} puzzle pieces combined`;
+  if (ab) ab.style.display = done ? 'inline-block' : 'none';
+  if (mural) {
+    const set = new Set(col);
+    let html = '';
+    for (let i = 1; i <= tot; i++) {
+      const on = set.has(i);
+      html += `<div title="Piece #${i}" style="height:12px;border-radius:3px;background:${on ? 'linear-gradient(135deg,#ffe26a,#b86bff)' : 'rgba(255,255,255,0.08)'};box-shadow:${on ? '0 0 6px rgba(255,216,90,0.65)' : 'none'}"></div>`;
+    }
+    mural.innerHTML = html;
+  }
   if (list) {
     if (!col.length) {
-      list.innerHTML = '<div style="padding:16px;color:#d6b28f;font-size:13px;text-align:center;">No journal pages found yet!<br>Fly north on a Dragon during <b>🐉 Dragon-Rider</b> mode to visit the Secret Northern Island Wizard — or discover 10 secret page triggers across the arena!</div>';
+      list.innerHTML = '<div style="padding:16px;color:#d6b28f;font-size:13px;text-align:center;">No puzzle pieces found yet!<br>Discover pieces across the arena, visit the North Island Wizard, or trade with the <b>Shadow Merchant</b> on the Dark Side of the maze!</div>';
     } else {
       list.innerHTML = col.slice().reverse().map((id) => {
         const p = J.getPage(id);
-        return `<div class="codex-item" data-jpid="${id}"><div><b>${p.code}</b> · ${p.title}<div style="font-size:11px;color:#d9b88e;">${p.eraTitle}</div></div><span>📖 Read</span></div>`;
+        return `<div class="codex-item" data-jpid="${id}"><div><b>${p.code}</b> · ${p.title}<div style="font-size:11px;color:#d9b88e;">${p.eraTitle}</div></div><span>🧩 View</span></div>`;
       }).join('');
       list.querySelectorAll('.codex-item').forEach((el) => {
         el.onclick = () => showJournalPage(J.getPage(Number(el.dataset.jpid)), true);
@@ -1145,6 +1168,128 @@ function openJournalCodex() {
     }
   }
   showScreen('codexmodal');
+}
+
+// ============================================================ DARK SIDE OF THE MAZE + SHADOW MERCHANT + ARCHITECT BOSS
+function enterDarkSide(fromX, fromY) {
+  const M = G.M, P = G.player; if (!M || !P) return;
+  const ds = G.darkSide || (G.darkSide = makeDefaultDarkSide());
+  const nn = nearestNode(M, fromX ?? P.x, fromY ?? P.y);
+  P.x = nodeX(M, nn); P.y = nodeY(M, nn);
+  if (ds.active) { addText(P.x, P.y - 36, '🌑 SHADOW SLIP!', '#c28bff', 15); return; }
+  ds.active = true; ds.merchantUsed = false; ds.compass = false; ds.t = 0;
+  // Pick farthest maze node for the Ascending Staircase and a mid-distance node for the Shadow Merchant
+  let farN = 0, farD = -1, midN = 0, bestMid = 1e9;
+  for (let i = 0; i < M.N; i++) {
+    const d = hyp(nodeX(M, i) - P.x, nodeY(M, i) - P.y);
+    if (d > farD) { farD = d; farN = i; }
+  }
+  const targetMid = farD * 0.45;
+  for (let i = 0; i < M.N; i++) {
+    if (i === nn || i === farN) continue;
+    const d = hyp(nodeX(M, i) - P.x, nodeY(M, i) - P.y);
+    if (Math.abs(d - targetMid) < bestMid) { bestMid = Math.abs(d - targetMid); midN = i; }
+  }
+  ds.stairs = { x: nodeX(M, farN), y: nodeY(M, farN) };
+  ds.merchant = { x: nodeX(M, midN), y: nodeY(M, midN) };
+  burst(P.x, P.y, 12, 26, ['#8c38ff', '#d6a4ff', '#2a0845'], 190, 0.7, 3.4, 200, true);
+  addRing(P.x, P.y, 10, 95, 0.5, '165,90,255');
+  addText(P.x, P.y - 40, '🌑 DARK SIDE OF THE MAZE!', '#d6a4ff', 17);
+  banner('🌑 DARK SIDE OF THE MAZE — Find the Glowing Staircase to return (cannot attack Dragon here)!', 3.4);
+  sfx('bridge');
+}
+function exitDarkSide() {
+  const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P) return;
+  ds.active = false; ds.stairs = null; ds.merchant = null; ds.compass = false;
+  P.invul = Math.max(P.invul, 1.6);
+  burst(P.x, P.y, 18, 30, ['#ffe878', '#7cf4ff', '#ffffff'], 220, 0.75, 3.4, 210, true);
+  addRing(P.x, P.y, 10, 105, 0.5, '255,232,120');
+  addText(P.x, P.y - 42, '✨ BACK ON THE RIGHT SIDE!', '#ffe878', 18);
+  banner('✨ ASCENDED TO THE RIGHT SIDE! You can attack the Dragon again!', 2.6);
+  sfx('unlock');
+}
+function openMerchantModal() {
+  const ds = G.darkSide; if (!ds || !ds.active || ds.merchantUsed) return;
+  G.state = 'merchant';
+  showScreen('merchantmodal');
+}
+function closeMerchantModal() {
+  showScreen(null);
+  if (G.state === 'merchant') G.state = 'playing';
+  setPlayingClass(true);
+}
+function merchantTrade(kind) {
+  const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P) return false;
+  ds.merchantUsed = true;
+  const costFrac = kind === 'compass' ? 0.15 : 0.20;
+  P.hp = Math.max(1, Math.round(P.hp - G.stats.maxHp * costFrac));
+  if (kind === 'puzzle') {
+    const J = window.DRAGON_JOURNAL;
+    if (J) {
+      const page = J.rollRandomPage();
+      J.savePageId(page.id);
+      G.lastFoundJournal = page;
+      const jt = $('journal-toast');
+      if (jt) { jt.textContent = `🧩 ${page.code} Found — Click or Press [B] to View`; jt.classList.add('on'); }
+      banner(`🧙‍♂️ SHADOW MERCHANT: Received ${page.code}!`, 2.8);
+    }
+  } else if (kind === 'mythic') {
+    G.pending++; G.pendingQueue.push({ mode: 2, x: P.x, y: P.y });
+    banner('🧙‍♂️ SHADOW MERCHANT: Granted 2× Mythic Relic!', 2.6);
+  } else if (kind === 'compass') {
+    ds.compass = true;
+    banner('🧭 GOLDEN COMPASS ACTIVE — Follow the trail straight to the Staircase!', 2.8);
+  }
+  sfx('pick');
+  closeMerchantModal();
+  updateHUD(true);
+  return true;
+}
+function updateDarkSide(dt) {
+  const ds = G.darkSide, P = G.player; if (!ds || !ds.active || !P || G.state !== 'playing') return;
+  ds.t += dt;
+  if (ds.stairs && hyp(P.x - ds.stairs.x, P.y - ds.stairs.y) < 44) { exitDarkSide(); return; }
+  if (ds.merchant && !ds.merchantUsed && hyp(P.x - ds.merchant.x, P.y - ds.merchant.y) < 46) openMerchantModal();
+}
+function startArchitectBoss() {
+  const J = window.DRAGON_JOURNAL;
+  if (!J || !J.isPuzzleComplete()) return false;
+  if (G.state !== 'playing') { showScreen(null); G.state = 'playing'; setPlayingClass(true); }
+  const M = G.M, P = G.player; if (!M || !P) return false;
+  if (G.darkSide) G.darkSide.active = false;
+  const ar = G.architect || (G.architect = makeDefaultArchitect());
+  ar.active = true; ar.defeated = false; ar.phase = 0; ar.beamCd = 2.0;
+  ar.maxHp = Math.max(1800, Math.round(600 + G.level * 180));
+  ar.hp = ar.maxHp;
+  ar.x = P.x; ar.y = P.y - 220;
+  banner('⚡ THE ARCHITECT OF THE SKY DESCENDS! Shatter the prison of the Small World!', 3.6);
+  addRing(ar.x, ar.y, 14, 140, 0.7, '210,150,255');
+  sfx('roar');
+  return true;
+}
+function updateArchitect(dt) {
+  const ar = G.architect, P = G.player; if (!ar || !ar.active || !P || G.state !== 'playing') return;
+  ar.phase += dt;
+  const tx = P.x + Math.cos(ar.phase * 0.9) * 190, ty = P.y - 160 + Math.sin(ar.phase * 1.3) * 90;
+  ar.x += (tx - ar.x) * Math.min(1, dt * 2.4);
+  ar.y += (ty - ar.y) * Math.min(1, dt * 2.4);
+  // Player bullets hit the Architect
+  for (let i = G.bullets.length - 1; i >= 0; i--) {
+    const b = G.bullets[i];
+    if (hyp(b.x - ar.x, b.y - ar.y) < 48 + b.r) {
+      ar.hp -= b.dmg;
+      burst(b.x, b.y, 26, 6, ['#e8c8ff', '#ffe878'], 130, 0.35, 2.5, 160, true);
+      swapPop(G.bullets, i);
+      if (ar.hp <= 0) {
+        ar.active = false; ar.defeated = true;
+        burst(ar.x, ar.y, 34, 48, ['#ffe878', '#d6a4ff', '#7cf4ff', '#ffffff'], 290, 1.2, 4.2, 220, true);
+        addRing(ar.x, ar.y, 16, 220, 0.9, '255,232,120');
+        banner('🌌 TRUE ENDING UNLOCKED! THE ARCHITECT OF THE SKY IS DEFEATED — THE SMALL WORLD BORDER SHATTERS!', 5.0);
+        sfx('unlock');
+        return;
+      }
+    }
+  }
 }
 
 function activeCosmetic() {
@@ -2323,6 +2468,7 @@ function healPlayer(a) {
 }
 let _lastThermT = -1, _lastAnnihT = -1, _lastChainT = -1, _lastExplT = -1;
 function damageSeg(sg, amt, o) {
+  if (G.darkSide && G.darkSide.active) return;
   if (!sg.alive || amt <= 0) return 0; o = o || {};
   const asc = G.asc, D = G.dragon;
   if (asc && !o.direct) {
@@ -3388,6 +3534,8 @@ G.debug = {
   unlockAllChars() { for (const id of CHAR_IDS) if (!HISTORY.unlockedChars.includes(id)) HISTORY.unlockedChars.push(id); saveHistory(); renderCharGrid(); },
   setSeedMode(mode, str) { G.seedMode = mode; G.customSeedStr = str || ''; },
   SETTINGS, HISTORY, CHARACTERS, skipGrace() { G.grace = 0; }, pickOffer(i) { G.modalT = 0; pickUpgrade(i); }, start() { startGame(); },
+  enterDarkSide() { enterDarkSide(); }, exitDarkSide() { exitDarkSide(); }, merchantTrade(k) { return merchantTrade(k); },
+  setPuzzleTotal(n) { return window.DRAGON_JOURNAL ? window.DRAGON_JOURNAL.setPuzzleTotal(n) : 0; }, startArchitect() { return startArchitectBoss(); },
   triggerFlight() { G.grace = 0; G.dragon.flight.unlocked = true; return startDragonFlight(G.dragon); },
   dash() { return triggerDash(); }, setDifficulty(d) { setDifficulty(d); }, input,
   sim(secs, fn) { const n = Math.round(secs * 60); for (let i = 0; i < n && (G.state === 'playing' || G.state === 'ending'); i++) { if (fn) fn(G, i); update(1 / 60); if (G.state === 'upgrade') G.debug.pickOffer(0); } return G.state; },
@@ -3481,6 +3629,8 @@ function update(dt) {
   if ((G.chestTimer -= dt) <= 0) { if (openWood < 6) spawnChest(); G.chestTimer = 17; }
   if ((G.pickupTimer -= dt) <= 0) { spawnMapPickup(); G.pickupTimer = 13; }
   if (G.grace <= 0 && (G.poisonTimer -= dt) <= 0) { spawnPoisonPickup(); G.poisonTimer = 14; }
+  updateDarkSide(dt);
+  updateArchitect(dt);
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active || fx.riderT > 0))) claimPendingUpgrade();
   updateHUD();
@@ -4494,6 +4644,69 @@ function drawWorld() {
     }
     ctx.globalAlpha = 1;
   }
+  if (G.darkSide && G.darkSide.active) {
+    const ds = G.darkSide, P = G.player;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = 'rgba(14, 5, 32, 0.44)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+    // Golden Compass Trail from player to staircase
+    if (ds.compass && ds.stairs && P) {
+      const psx = P.x + SKX * P.y, psy = SKY * P.y - 10;
+      const ssx = ds.stairs.x + SKX * ds.stairs.y, ssy = SKY * ds.stairs.y - 10;
+      ctx.save();
+      ctx.strokeStyle = '#ffe26a'; ctx.lineWidth = 3; ctx.setLineDash([8, 8]);
+      ctx.beginPath(); ctx.moveTo(psx, psy); ctx.lineTo(ssx, ssy); ctx.stroke();
+      ctx.restore();
+    }
+    // Glowing Ascending Staircase
+    if (ds.stairs) {
+      const sx = ds.stairs.x + SKX * ds.stairs.y, sy = SKY * ds.stairs.y;
+      const pulse = 1 + Math.sin(ds.t * 5) * 0.14;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 232, 120, 0.22)';
+      ctx.beginPath(); ctx.arc(sx, sy, 34 * pulse, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#ffe878'; ctx.lineWidth = 2.6; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.font = '900 26px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText('🪜', sx, sy + 8);
+      ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#ffe878';
+      ctx.fillText('ASCEND TO RIGHT SIDE', sx, sy - 26);
+      ctx.restore();
+    }
+    // Shadow Merchant
+    if (ds.merchant && !ds.merchantUsed) {
+      const mx = ds.merchant.x + SKX * ds.merchant.y, my = SKY * ds.merchant.y;
+      const pulse = 1 + Math.sin(ds.t * 4 + 1) * 0.12;
+      ctx.save();
+      ctx.fillStyle = 'rgba(170, 90, 255, 0.24)';
+      ctx.beginPath(); ctx.arc(mx, my, 30 * pulse, 0, TAU); ctx.fill();
+      ctx.strokeStyle = '#d6a4ff'; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.textAlign = 'center'; ctx.font = '900 24px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+      ctx.fillText('🧙‍♂️', mx, my + 8);
+      ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#e6c2ff';
+      ctx.fillText('SHADOW MERCHANT', mx, my - 24);
+      ctx.restore();
+    }
+  }
+  if (G.architect && G.architect.active) {
+    const ar = G.architect, sx = ar.x + SKX * ar.y, sy = SKY * ar.y - 36;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ar.phase * 1.4);
+    ctx.fillStyle = 'rgba(185, 110, 255, 0.28)';
+    ctx.beginPath(); ctx.arc(0, 0, 52, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#ffe878'; ctx.lineWidth = 3;
+    ctx.strokeRect(-26, -26, 52, 52);
+    ctx.rotate(Math.PI / 4);
+    ctx.strokeStyle = '#7cf4ff'; ctx.strokeRect(-26, -26, 52, 52);
+    ctx.restore();
+    ctx.textAlign = 'center'; ctx.font = '900 30px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+    ctx.fillText('👁️', sx, sy + 10);
+    hpBar(sx, sy - 46, 96, ar.hp / ar.maxHp, '#d6a4ff');
+    ctx.font = '900 12px system-ui,sans-serif'; ctx.fillStyle = '#ffe878';
+    ctx.fillText('⚡ ARCHITECT OF THE SKY', sx, sy - 54);
+  }
   if (G.chestReveals && G.chestReveals.length) {
     ctx.textAlign = 'center';
     for (const r of G.chestReveals) {
@@ -5035,7 +5248,9 @@ function bindInput() {
     ['resumebtn', togglePause], ['pausebtn', togglePause], ['mutebtn', toggleMute], ['settingsbtn', openSettings],
     ['saveSettingsBtn', saveSettingsFromUI], ['diff-normal', () => setDifficulty('normal')], ['diff-hard', () => setDifficulty('hard')],
     ['wizLeaveBtn', leaveWizardIsland], ['jCloseBtn', closeJournalModal],
-    ['jSavePngBtn', () => { if (window.DRAGON_JOURNAL && G.journalPage) window.DRAGON_JOURNAL.exportPagePng(G.journalPage); }],
+    ['puzzleArchitectBtn', startArchitectBoss], ['codexArchitectBtn', startArchitectBoss],
+    ['merchPuzzleBtn', () => merchantTrade('puzzle')], ['merchMythicBtn', () => merchantTrade('mythic')],
+    ['merchCompassBtn', () => merchantTrade('compass')], ['merchLeaveBtn', closeMerchantModal],
     ['codexbtn', openJournalCodex], ['codexCloseBtn', () => showScreen(G.state === 'paused' ? 'pause' : null)],
     ['journal-toast', () => { if (G.lastFoundJournal) { if ($('journal-toast')) $('journal-toast').classList.remove('on'); showJournalPage(G.lastFoundJournal, false); } }],
   ]) on(id, fn);

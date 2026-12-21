@@ -425,25 +425,42 @@
 
 <div class="screen" id="journalmodal">
   <div class="parchment">
-    <div class="j-badge" id="jBadge">📖 DRAGON'S JOURNAL · #0001 / 10,000 · 0.01% DROP</div>
+    <div class="j-badge" id="jBadge">🧩 SKY-MAP PUZZLE · PIECE #001 / 250</div>
     <h2 class="j-title" id="jTitle">Desk 14 &amp; The Wind Past the Rim</h2>
-    <div class="j-meta" id="jMeta">Era III · Caldera High</div>
+    <div class="j-meta" id="jMeta">Arc I · Caldera High</div>
     <div class="j-body" id="jBody"></div>
     <div class="j-ps" id="jPs"></div>
-    <div class="j-tip">📸 <b>SCREENSHOT &amp; SAVE THIS PAGE!</b> Every page out of 10,000 has only a <b>0.01% (1 in 10,000)</b> chance to drop. Keep your piece of the Dragon's life!</div>
+    <div class="j-tip" id="puzzleProg">🧩 <b>PUZZLE PROGRESS:</b> Combine all 250 pieces to reveal the hidden secret of the Northern Sky!</div>
     <div class="j-actions">
-      <button class="btn sec" id="jSavePngBtn" type="button" style="background:#5a2a0c;border-color:#8d4d1e;color:#fff4d4;padding:9px 15px;font-size:13px;">🖼️ SAVE CARD PNG</button>
+      <button class="btn" id="puzzleArchitectBtn" type="button" style="display:none;background:linear-gradient(180deg,#8b38ff,#4b12a8);border-color:#e2b8ff;padding:9px 16px;font-size:13px;">⚡ CONFRONT THE ARCHITECT OF THE SKY</button>
       <button class="btn" id="jCloseBtn" type="button" style="padding:9px 18px;font-size:13px;">✓ CONTINUE BATTLE</button>
     </div>
   </div>
 </div>
 
 <div class="screen" id="codexmodal">
-  <div class="panel-box" style="max-width:520px">
-    <h2>📖 Dragon's Journal Archive</h2>
-    <p id="codexCount" style="color:#ffd898;font-size:13px;margin:4px 0 8px;">0 / 10,000 pages discovered (0.01% chance per unique page)</p>
+  <div class="panel-box" style="max-width:540px">
+    <h2>🧩 Sky-Map Puzzle Archive</h2>
+    <p id="codexCount" style="color:#ffd898;font-size:13px;margin:4px 0 8px;">0 / 250 puzzle pieces combined</p>
+    <div id="puzzleMural" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(16px,1fr));gap:2px;max-height:110px;overflow:auto;padding:6px;background:rgba(12,6,24,0.72);border:1px solid rgba(190,145,255,0.35);border-radius:10px;margin-bottom:8px;"></div>
     <div class="codex-list" id="codexList"></div>
-    <button class="btn" id="codexCloseBtn" type="button">✕ CLOSE</button>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px;">
+      <button class="btn" id="codexArchitectBtn" type="button" style="display:none;background:linear-gradient(180deg,#8b38ff,#4b12a8);border-color:#e2b8ff;">⚡ ENTER ARCHITECT'S REALM</button>
+      <button class="btn" id="codexCloseBtn" type="button">✕ CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="merchantmodal">
+  <div class="altar-box" style="border-color:#b26bff;background:linear-gradient(165deg,#1d0a32 0%,#0b0416 100%);">
+    <h2 style="color:#e6c2ff;margin:0 0 4px;">🧙‍♂️ The Shadow Merchant</h2>
+    <p style="color:#cbb4e6;font-size:13px;margin:0 0 12px;">"You fell to the Dark Side of the maze. Trade your lifeblood for power—or a path back to the light."</p>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+      <button class="btn gamble" id="merchPuzzleBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">🧩 Trade 20% HP → Guaranteed Puzzle Piece</button>
+      <button class="btn gamble" id="merchMythicBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">👑 Trade 20% HP → Instant 2× Mythic Relic</button>
+      <button class="btn gamble" id="merchCompassBtn" type="button" style="margin:0;padding:10px 14px;font-size:13px;">🧭 Trade 15% HP → Golden Compass Trail to Staircase</button>
+    </div>
+    <button class="btn sec" id="merchLeaveBtn" type="button" style="margin:0;padding:8px 18px;font-size:13px;">✕ Leave in the Shadows</button>
   </div>
 </div>
 
@@ -591,12 +608,12 @@
 </div>
 
 <div id="online-toast"></div>
-<button id="journal-toast" type="button">📖 0.01% Journal Found — Click or Press [B] to Read</button>
+<button id="journal-toast" type="button">🧩 Puzzle Piece Found — Click or Press [B] to View</button>
 
-<script src="upgrades.js?v=20261221"></script>
-<script src="journal.js?v=20261221"></script>
-<script src="meta.js?v=20261221"></script>
-<script src="core.js?v=20261221"></script>
-<script src="online.js?v=20261221"></script>
+<script src="upgrades.js?v=20261222"></script>
+<script src="journal.js?v=20261222"></script>
+<script src="meta.js?v=20261222"></script>
+<script src="core.js?v=20261222"></script>
+<script src="online.js?v=20261222"></script>
 </body>
 </html>

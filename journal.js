@@ -6,9 +6,9 @@
 (() => {
   'use strict';
 
-  const TOTAL_PAGES = 10000;
-  const HS_SIGNATURE_ID = 2417; // 0.01% Signature High School "Small World" Page
-  const STORAGE_KEY = 'dragon_run_journal_v1';
+  let PUZZLE_TOTAL = 250;
+  const HS_SIGNATURE_ID = 1; // Signature High School "Small World" Puzzle Piece #1
+  const STORAGE_KEY = 'dragon_run_puzzle_v1';
 
   const ERAS = [
     {
@@ -441,11 +441,11 @@
       'That’s what scares me. Not the lava, not the exams—just how small the ceiling feels. Whenever I mention what might live past the North Basalt Wall, my classmates laugh and tell me the rim is the end of the world. "Why leave?" they ask. "Everything you need is right inside the crater."',
       'Except after track practice tonight I climbed the bleachers alone, and a stray breeze spilled over the northern ridge—cold, sharp, and smelling nothing like ash. It smelled like rain on pine needles and salt from an ocean I have never seen. My chest started humming so hard I had to press both claws over my scales. This little valley isn’t the whole world. It’s just the launchpad. I don’t know what’s waiting out there—wizards, open skies, impossible islands, or somebody crazy enough to race me across them—but I swear on my own fire: I am not spending my whole life flying in circles inside a bowl. One day soon, I’m climbing straight over the rim.',
     ],
-    postscript: 'P.S. Folded this page inside my locker vent before the final bell. If you ever find it—screenshot it, keep it safe, and never let a small map convince you the world is small. — Me, Age 16',
+    postscript: 'P.S. Folded this piece inside my locker vent before the final bell. Combine all pieces of the Sky-Map and never let a small map convince you the world is small. — Me, Age 16',
   };
 
   function getPage(pageId) {
-    const id = Math.max(1, Math.min(TOTAL_PAGES, Math.floor(Number(pageId) || 1)));
+    const id = Math.max(1, Math.min(PUZZLE_TOTAL, Math.floor(Number(pageId) || 1)));
     if (id === HS_SIGNATURE_ID) return Object.assign({}, HS_SIGNATURE_PAGE);
     const idx = id - 1; // 0..9999
     const eraIdx = Math.floor(idx / 1000); // 0..9 (1000 pages per era)
@@ -456,7 +456,7 @@
     const era = ERAS[eraIdx] || ERAS[0];
     const dateIdx = (oIdx + mIdx * 3 + cIdx) % era.dates.length;
     const moodIdx = (oIdx * 7 + mIdx + cIdx * 3) % era.moods.length;
-    const code = `#${String(id).padStart(4, '0')} / ${TOTAL_PAGES.toLocaleString()}`;
+    const code = `Piece #${String(id).padStart(3, '0')} / ${PUZZLE_TOTAL}`;
     return {
       id,
       code,
@@ -466,35 +466,45 @@
       years: era.years,
       date: era.dates[dateIdx],
       mood: era.moods[moodIdx],
-      title: `${era.title.split('·')[1].trim()} — Entry ${code}`,
-      isSignatureHS: false,
-      rarity: '0.01% (1 in 10,000)',
+      title: `${era.title.split('·')[1].trim()} — ${code}`,
+      isSignatureHS: id === HS_SIGNATURE_ID,
+      rarity: `Puzzle Piece (${PUZZLE_TOTAL} total)`,
       body: [era.openings[oIdx], era.middles[mIdx], era.closings[cIdx]],
-      postscript: `Archived fragment ${code} · Exact pull chance: 0.01% (1 in 10,000). Screenshot & save your piece of the Dragon's life!`,
+      postscript: `Sky-Map Puzzle ${code} · Combine all ${PUZZLE_TOTAL} pieces to reveal the secret of the Northern Sky.`,
     };
   }
 
   function rollRandomPage(rng) {
+    const col = loadCollection();
+    const missing = [];
+    for (let i = 1; i <= PUZZLE_TOTAL; i++) if (!col.includes(i)) missing.push(i);
     const r = typeof rng === 'function' ? rng() : Math.random();
-    const id = 1 + Math.floor(Math.min(0.9999999, Math.max(0, r)) * TOTAL_PAGES);
+    const id = missing.length ? missing[Math.floor(Math.min(0.9999999, Math.max(0, r)) * missing.length)] : (1 + Math.floor(Math.min(0.9999999, Math.max(0, r)) * PUZZLE_TOTAL));
     return getPage(id);
   }
 
   function loadCollection() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-      return Array.isArray(raw) ? raw.filter((n) => Number.isInteger(n) && n >= 1 && n <= TOTAL_PAGES) : [];
+      return Array.isArray(raw) ? raw.filter((n) => Number.isInteger(n) && n >= 1 && n <= PUZZLE_TOTAL) : [];
     } catch (e) { return []; }
   }
 
   function savePageId(id) {
     const col = loadCollection();
-    if (!col.includes(id)) {
+    if (id >= 1 && id <= PUZZLE_TOTAL && !col.includes(id)) {
       col.push(id);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(col)); } catch (e) { /* ignore */ }
     }
     return col;
   }
+
+  function setPuzzleTotal(n) {
+    PUZZLE_TOTAL = Math.max(1, Math.min(250, n | 0));
+    return PUZZLE_TOTAL;
+  }
+  function getPuzzleTotal() { return PUZZLE_TOTAL; }
+  function isPuzzleComplete() { return loadCollection().length >= PUZZLE_TOTAL; }
 
   function exportPagePng(page) {
     const p = page || HS_SIGNATURE_PAGE;
@@ -507,7 +517,7 @@
     g.strokeStyle = '#6b4218'; g.lineWidth = 6; g.strokeRect(14, 14, W - 28, H - 28);
     g.strokeStyle = 'rgba(120,72,22,0.45)'; g.lineWidth = 2; g.strokeRect(24, 24, W - 48, H - 48);
     g.fillStyle = '#5a240c'; g.font = '900 13px system-ui,sans-serif';
-    g.fillText(`📖 DRAGON'S JOURNAL · ${p.code} · 0.01% ULTRA-RARE DROP`, 42, 54);
+    g.fillText(`🧩 DRAGON'S SKY-MAP PUZZLE · ${p.code}`, 42, 54);
     g.fillStyle = '#331606'; g.font = '900 22px Georgia,serif';
     g.fillText(p.title, 42, 86);
     g.fillStyle = '#754318'; g.font = 'italic 14px Georgia,serif';
@@ -528,10 +538,10 @@
     g.fillStyle = '#6b3410'; g.font = 'italic 13px Georgia,serif';
     wrap(p.postscript || '', W - 84, 19);
     g.fillStyle = '#5a240c'; g.font = '900 12px system-ui,sans-serif';
-    g.fillText('DRAGON RUN · SECRET NORTHERN ISLAND ARCHIVE · SCREENSHOT & COLLECT ALL 10,000 PAGES', 42, H - 36);
+    g.fillText(`DRAGON RUN · SKY-MAP PUZZLE (${PUZZLE_TOTAL} PIECES)`, 42, H - 36);
     try {
       const a = document.createElement('a');
-      a.download = `dragon-journal-page-${String(p.id).padStart(4, '0')}.png`;
+      a.download = `dragon-puzzle-piece-${String(p.id).padStart(3, '0')}.png`;
       a.href = c.toDataURL('image/png');
       a.click();
       return true;
@@ -539,7 +549,7 @@
   }
 
   window.DRAGON_JOURNAL = {
-    TOTAL_PAGES,
+    get TOTAL_PAGES() { return PUZZLE_TOTAL; },
     HS_SIGNATURE_ID,
     ERAS,
     getPage,
@@ -547,6 +557,9 @@
     rollRandomPage,
     loadCollection,
     savePageId,
+    setPuzzleTotal,
+    getPuzzleTotal,
+    isPuzzleComplete,
     exportPagePng,
   };
 })();

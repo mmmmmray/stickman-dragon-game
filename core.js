@@ -4918,7 +4918,13 @@ function drawWorld() {
   for (let i = 0; i < _drawCount; i++) {
     const it = _drawItems[i];
     if (wingZ && !wingsDrawn && (it[1] === 1 || it[1] === 2) && (it[2].z || 0) > 8) { drawWings(D); wingsDrawn = true; }
-    if (it[1] === 0) drawChest(it[2]); else if (it[1] === 1) drawSegment(it[2], D); else if (it[1] === 2) drawHead(it[2], D);
+    if (it[1] === 0) drawChest(it[2]);
+    else if (it[1] === 1 || it[1] === 2) {
+      const dsOn = G.darkSide && G.darkSide.active;
+      if (dsOn) { ctx.save(); ctx.globalAlpha = 0.28; }
+      if (it[1] === 1) drawSegment(it[2], D); else drawHead(it[2], D);
+      if (dsOn) ctx.restore();
+    }
     else if (it[1] === 4) drawClone(it[2]); else if (it[1] === 5) drawMinion(it[2]); else drawPlayer(it[2]);
   }
   if (wingZ && !wingsDrawn) drawWings(D);

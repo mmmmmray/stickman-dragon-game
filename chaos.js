@@ -137,13 +137,23 @@ function updateChaos(dt) {
       addRing(b.x, b.y, 6, 56, 0.38, '214,107,255'); sfx('zap');
     }
     const dx = P.x - b.x, dy = P.y - b.y, dist = hyp(dx, dy) || 1;
-    b.x += (dx / dist) * b.spd * dt; b.y += (dy / dist) * b.spd * dt;
+    if (b.dragonStyle) {
+      // Orbit & strafe at combat range (~135px) instead of gluing onto the player's face
+      const desired = b.isFinalBoss ? 190 : 135;
+      const radial = dist > desired + 25 ? 1 : (dist < desired - 25 ? -0.65 : 0);
+      const tx = -dy / dist, ty = dx / dist;
+      b.x += ((dx / dist) * radial * 0.75 + tx * 0.65) * b.spd * dt;
+      b.y += ((dy / dist) * radial * 0.75 + ty * 0.65) * b.spd * dt;
+    } else {
+      b.x += (dx / dist) * b.spd * dt; b.y += (dy / dist) * b.spd * dt;
+    }
     if (b.kind === 'vortex' && dist < 240 && dist > 18) { P.x -= (dx / dist) * 65 * dt; P.y -= (dy / dist) * 65 * dt; }
     if (b.fireCd > 0 && (b.fTimer -= dt) <= 0) {
       b.fTimer = b.fireCd;
       G.fireballs.push({ x: b.x, y: b.y, vx: (dx / dist) * 210, vy: (dy / dist) * 210, r: 9, dmg: 12, life: 2.6, max: 2.6 });
     }
-    if (dist < 28 && P.invul <= 0 && P.dashT <= 0) { hurtPlayer(12); P.invul = 0.8; }
+    if (b.hitCd > 0) b.hitCd -= dt;
+    if (dist < 28 && !(b.hitCd > 0) && P.invul <= 0 && P.dashT <= 0) { b.hitCd = 1.4; hurtPlayer(12); P.invul = 0.9; }
     for (let bi = G.bullets.length - 1; bi >= 0; bi--) {
       const bl = G.bullets[bi];
       if (hyp(bl.x - b.x, bl.y - b.y) < 28 * (b.scale || 1) + bl.r) {

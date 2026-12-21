@@ -1198,6 +1198,7 @@ function drawWorld() {
     ctx.textAlign = 'center';
     for (const b of G.chaosBosses) {
       const sx = b.x + SKX * b.y, sy = SKY * b.y - 12, sc = b.scale || 1;
+      if (!inView(sx, sy, 90 * sc)) continue;
       if (b.dragonStyle) {
         const flap = Math.sin(G.time * 8 + b.phase) * 10 * sc;
         const bob = Math.sin(G.time * 4.5 + b.phase) * 5 * sc;

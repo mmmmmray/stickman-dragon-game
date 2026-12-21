@@ -2485,6 +2485,8 @@ function update(dt) {
   if (G.grace <= 0 && (G.poisonTimer -= dt) <= 0) { spawnPoisonPickup(); G.poisonTimer = 14; }
   updateScorch(dt);
   updateDarkSide(dt);
+  if (typeof updateJumpQuest === 'function') updateJumpQuest(dt);
+  if (typeof updateBossArena === 'function') updateBossArena(dt);
   updateArchitect(dt);
   updateChaos(dt);
   if (typeof updateEmotionalMoments === 'function') updateEmotionalMoments(dt);

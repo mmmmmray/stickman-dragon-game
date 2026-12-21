@@ -82,6 +82,17 @@ function distField(M, srcs) {
 }
 function chooseNext(D) {
   const M = G.M, P = G.player, fx = G.fx;
+  if (G.darkSide && G.darkSide.active) {
+    const nbrs = M.adj[D.at] || [];
+    const cand = nbrs.filter((n) => n !== D.from);
+    const pick = (cand.length ? cand : nbrs)[(Math.random() * (cand.length ? cand.length : nbrs.length)) | 0];
+    if (pick === undefined) return false;
+    const nx = nodeX(M, pick) - D.x, ny = nodeY(M, pick) - D.y;
+    const dir = { x: Math.sign(nx) * (Math.abs(nx) > 0 ? 1 : 0), y: Math.sign(ny) * (Math.abs(ny) > 0 ? 1 : 0) };
+    if (dir.x !== D.dir.x || dir.y !== D.dir.y) D.trail.push({ x: D.x, y: D.y, z: 0, s: D.sHead });
+    D.dir = dir; D.from = D.at; D.to = pick; D.at = -1;
+    return true;
+  }
   // Soul-Swap ("Be the Dragon"): player's WASD directly steers the dragon at intersections!
   if (fx && fx.swap && fx.swap.active) {
     const [ix, iy] = inputVector();
@@ -350,7 +361,13 @@ function updateDragon(dt) {
     if (!F.unlocked && hpFrac <= lcfg.flightUnlock) { F.unlocked = true; F.cd = 0; }
     if (!F.frenzyAnnounced && hpFrac <= 0.35 && D.aliveCount > 2) { F.frenzyAnnounced = true; banner('🔥 FRENZY PHASE — SCORCHING SKIES!', 2.2); sfx('roar'); shake(8); }
   }
-  if (F.mode === 'ride_fly') {
+  const inDark = !!(G.darkSide && G.darkSide.active);
+  if (inDark) {
+    // Dragon cannot see, chase, dive, teleport, or shoot while player is in the Dark Side
+    F.mode = 'ground'; D.chargeT = 0; G.farTimer = 0;
+    F.wingOpen = lerp(F.wingOpen, 0.35, Math.min(1, dt * 4));
+    advanceDragon(D, sp * dt * 0.55);
+  } else if (F.mode === 'ride_fly') {
     updateDragonFlight(D, dt, sp);
   } else if (G.grace <= 0 && D.stunT <= 0) {
     if (F.mode !== 'ground') updateDragonFlight(D, dt, sp);
@@ -664,14 +681,26 @@ function hurtPlayer(amt, src) {
 // ------------------------------------------------------------ bullets & shooting
 function nearestTarget(x, y, maxD, exclude) {
   let best = null, bd = maxD;
-  const check = (list, ok) => { for (const o of list) { if (!ok(o) || (exclude && exclude.includes(o))) continue; const d = hyp(o.x - x, o.y - y) - o.r; if (d < bd) { bd = d; best = o; } } };
+  const check = (list, ok) => { for (const o of list) { if (!ok(o) || (exclude && exclude.includes(o))) continue; const d = hyp(o.x - x, o.y - y) - (o.r || 18); if (d < bd) { bd = d; best = o; } } };
+  if (G.darkSide && G.darkSide.active) {
+    check(G.darkSide.animals || [], (a) => a.hp > 0);
+    check(G.darkSide.stalkers || [], () => true);
+    return best;
+  }
   check(G.dragon.segs, (s) => s.alive); check(G.minions, (m) => m.alive); check(G.chests, canDamageChest);
+  if (G.chaosBosses && G.chaosBosses.length) check(G.chaosBosses, (b) => b.hp > 0);
   return best;
 }
 function pickAutoTarget() {
   const P = G.player, st = G.stats; let best = null, bs = 1e9;
-  const check = (list, ok, mult, bias) => { for (const o of list) { if (!ok(o)) continue; const d = hyp(o.x - P.x, o.y - P.y) - o.r; if (d > st.range) continue; const sc = d * mult - (typeof bias === 'function' ? bias(o) : bias); if (sc < bs) { bs = sc; best = o; } } };
+  const check = (list, ok, mult, bias) => { for (const o of list) { if (!ok(o)) continue; const d = hyp(o.x - P.x, o.y - P.y) - (o.r || 18); if (d > st.range) continue; const sc = d * mult - (typeof bias === 'function' ? bias(o) : bias); if (sc < bs) { bs = sc; best = o; } } };
+  if (G.darkSide && G.darkSide.active) {
+    check(G.darkSide.animals || [], (a) => a.hp > 0, 0.85, 16);
+    check(G.darkSide.stalkers || [], () => true, 0.9, 10);
+    return best;
+  }
   check(G.dragon.segs, (s) => s.alive, 0.85, (s) => (s.i === G.dragon.leader ? 22 : 0));
+  if (G.chaosBosses && G.chaosBosses.length) check(G.chaosBosses, (b) => b.hp > 0, 0.82, (b) => (b.isFinalBoss ? 30 : 14));
   check(G.minions, (m) => m.alive, 0.88, 8);
   check(G.chests, canDamageChest, 1, 0);
   return best;
@@ -679,10 +708,14 @@ function pickAutoTarget() {
 function pickFirstPersonTarget() {
   const P = G.player, st = G.stats, fx = Math.cos(G.fp.yaw), fy = Math.sin(G.fp.yaw); let best = null, bs = 1e9;
   const consider = (o, prio) => {
-    const dx = o.x - P.x, dy = o.y - P.y, dist = hyp(dx, dy); if (dist - o.r > st.range || dist < 1) return;
+    const dx = o.x - P.x, dy = o.y - P.y, dist = hyp(dx, dy); if (dist - (o.r || 18) > st.range || dist < 1) return;
     const dot = (dx * fx + dy * fy) / dist; if (dot < 0.52) return;
     const sc = dist * (1.35 - dot * 0.6) - prio; if (sc < bs) { bs = sc; best = o; }
   };
+  if (G.darkSide && G.darkSide.active) {
+    for (const a of (G.darkSide.animals || [])) if (a.hp > 0) consider(a, 20);
+    return best;
+  }
   for (const s of G.dragon.segs) if (s.alive) consider(s, s.i === G.dragon.leader ? 28 : 10);
   for (const m of G.minions) if (m.alive) consider(m, 14);
   for (const c of G.chests) if (canDamageChest(c)) consider(c, 0);
@@ -780,6 +813,7 @@ function findBulletHit(b) {
       if (d2 < lim * lim && d2 < bd2) { bd2 = d2; best = o; kind = k; }
     }
   };
+  if (G.darkSide && G.darkSide.active) return null;
   if (D && b.x >= D.minX - pad && b.x <= D.maxX + pad && b.y >= D.minY - pad && b.y <= D.maxY + pad) scan(D.segs, 'seg', (s) => s.alive);
   if (G.minions.length) scan(G.minions, 'minion', (m) => m.alive);
   if (G.chests.length) scan(G.chests, 'chest');

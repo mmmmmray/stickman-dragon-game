@@ -1129,6 +1129,34 @@ function drawWorld() {
       ctx.font = '900 10px system-ui,sans-serif'; ctx.fillStyle = '#ff9ec2'; ctx.fillText(cp.name, sx, sy - 22);
     }
   }
+  if (G.jumpQuest && G.jumpQuest.active) {
+    for (const pl of G.jumpQuest.plats) {
+      if (pl.fallen) continue;
+      const sx = pl.x + SKX * pl.y, sy = SKY * pl.y;
+      if (!inView(sx, sy, 90)) continue;
+      ctx.fillStyle = pl.i === G.jumpQuest.total - 1 ? '#fde047' : pl.crumble ? '#fb923c' : pl.moving ? '#38bdf8' : '#64748b';
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+      ell(sx, sy, pl.r, pl.r * 0.55); ctx.fill(); ctx.stroke();
+      if (pl.i % 10 === 0 || pl.i === G.jumpQuest.total - 1) {
+        ctx.font = '900 11px system-ui,sans-serif'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+        ctx.fillText(pl.i === G.jumpQuest.total - 1 ? '🏆 SUMMIT' : `#${pl.i}`, sx, sy + 4);
+      }
+    }
+  }
+  if (G.bossArena && G.bossArena.active) {
+    for (const is of G.bossArena.islands) {
+      if (is.collapsed) continue;
+      const sx = is.x + SKX * is.y, sy = SKY * is.y;
+      ctx.fillStyle = is.center ? '#3b2448' : '#2c1e38';
+      ctx.strokeStyle = is.warnT > 0 ? '#ff3864' : (is.center ? '#e879f9' : '#94a3b8');
+      ctx.lineWidth = is.warnT > 0 ? 4 : 2.5;
+      ell(sx, sy, is.r, is.r * 0.58); ctx.fill(); ctx.stroke();
+      if (is.warnT > 0) {
+        ctx.strokeStyle = `rgba(255,56,100,${0.5 + 0.5 * Math.sin(G.time * 18)})`; ctx.lineWidth = 3;
+        ell(sx, sy, is.r * 0.75, is.r * 0.44); ctx.stroke();
+      }
+    }
+  }
   if (G.chaosBosses && G.chaosBosses.length) {
     ctx.textAlign = 'center';
     for (const b of G.chaosBosses) {
@@ -1656,37 +1684,92 @@ function drawOverlay() {
 }
 function drawFallCutscene(fc) {
   const p = clamp(fc.t / fc.dur, 0, 1);
-  const fade = p < 0.15 ? p / 0.15 : (p > 0.75 ? (1 - p) / 0.25 : 1);
+  const fade = p < 0.14 ? p / 0.14 : (p > 0.78 ? (1 - p) / 0.22 : 1);
+  const chDef = CHARACTERS[(G.player && G.player.charId) || 'ronin'] || CHARACTERS.ronin;
+  const pal = chDef.pal || CHARACTERS.ronin.pal;
   ctx.save();
-  // Deep obsidian-violet abyss backdrop
-  const bg = ctx.createRadialGradient(cw * 0.5, ch * 0.5, 20, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
-  bg.addColorStop(0, `rgba(48, 12, 78, ${0.88 * fade})`);
-  bg.addColorStop(0.55, `rgba(18, 6, 32, ${0.94 * fade})`);
-  bg.addColorStop(1, `rgba(6, 2, 12, ${0.98 * fade})`);
+  // Deep obsidian-violet abyss backdrop with volcanic rim glow at top
+  const bg = ctx.createLinearGradient(0, 0, 0, ch);
+  bg.addColorStop(0, `rgba(92, 24, 18, ${0.88 * fade})`);
+  bg.addColorStop(0.35, `rgba(34, 10, 56, ${0.95 * fade})`);
+  bg.addColorStop(1, `rgba(6, 2, 14, ${0.98 * fade})`);
   ctx.fillStyle = bg; ctx.fillRect(0, 0, cw, ch);
-  // Upward rushing speed lines & embers
+  // Upward rushing speed lines & crumbling volcanic stones
   ctx.lineWidth = 2;
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < 30; i++) {
     const x = ((i * 97 + 41) % 100) / 100 * cw;
-    const y = (ch - ((fc.t * (520 + (i % 5) * 110) + i * 130) % (ch + 160))) + 80;
-    ctx.strokeStyle = i % 3 === 0 ? `rgba(255,140,60,${0.45 * fade})` : `rgba(185,115,255,${0.4 * fade})`;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 62); ctx.stroke();
+    const y = (ch - ((fc.t * (540 + (i % 5) * 120) + i * 130) % (ch + 160))) + 80;
+    ctx.strokeStyle = i % 3 === 0 ? `rgba(255,140,60,${0.48 * fade})` : `rgba(185,115,255,${0.42 * fade})`;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 68); ctx.stroke();
+    if (i % 4 === 0) {
+      ctx.fillStyle = `rgba(52, 34, 48, ${0.85 * fade})`;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(fc.t * 3 + i);
+      ctx.fillRect(-7, -5, 14, 10); ctx.restore();
+    }
   }
-  // Falling hero silhouette in center
-  const cx = cw * 0.5, cy = ch * (0.34 + p * 0.28);
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(fc.t * 8) * 0.35 + p * 1.4);
-  ctx.fillStyle = '#ffe5b4'; ctx.shadowColor = '#c47bff'; ctx.shadowBlur = 18;
-  ctx.beginPath(); ctx.arc(0, -14, 9, 0, TAU); ctx.fill();
-  ctx.strokeStyle = '#ff9852'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(0, 14); ctx.moveTo(-12, -2); ctx.lineTo(12, 4); ctx.moveTo(0, 14); ctx.lineTo(-9, 26); ctx.moveTo(0, 14); ctx.lineTo(10, 24); ctx.stroke();
+  // Falling selected hero character (scaled up 2.1x, tumbling!)
+  const cx = cw * 0.5, cy = ch * (0.30 + p * 0.34);
+  const sc = 2.15 * (1 - p * 0.12);
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.sin(fc.t * 6.5) * 0.45 + p * 1.65); ctx.scale(sc, sc);
+  // Flowing cape streaming upward as you fall
+  ctx.fillStyle = pal.trim; ctx.beginPath();
+  ctx.moveTo(-7, -10); ctx.lineTo(-15 + Math.sin(fc.t * 14) * 4, -34); ctx.lineTo(14 + Math.cos(fc.t * 12) * 4, -32); ctx.lineTo(7, -10); ctx.closePath(); ctx.fill();
+  // Flailing legs & arms
+  ctx.strokeStyle = pal.body; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+  const flail = Math.sin(fc.t * 18) * 5;
+  ctx.beginPath();
+  ctx.moveTo(-4, 6); ctx.lineTo(-9 + flail, 18); ctx.moveTo(4, 6); ctx.lineTo(9 - flail, 17);
+  ctx.moveTo(-8, -6); ctx.lineTo(-16, -15 + flail); ctx.moveTo(8, -6); ctx.lineTo(16, -15 - flail);
+  ctx.stroke();
+  // Wings if Valkyrie
+  if (pal.hat === 'wings') {
+    ctx.fillStyle = 'rgba(255,212,72,0.85)'; ctx.beginPath();
+    ctx.moveTo(-5, -8); ctx.lineTo(-24, -22 + flail); ctx.lineTo(-16, 2); ctx.closePath();
+    ctx.moveTo(5, -8); ctx.lineTo(24, -22 - flail); ctx.lineTo(16, 2); ctx.closePath(); ctx.fill();
+  }
+  // Armored torso + glowing core
+  ctx.fillStyle = pal.body; ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.roundRect(-9, -12, 18, 17, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = pal.glow; ctx.beginPath(); ctx.arc(0, -4, 3.2, 0, TAU); ctx.fill();
+  // Head + exact headwear
+  ctx.fillStyle = pal.body; ctx.strokeStyle = pal.trim; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, -18, 8.5, 0, TAU); ctx.fill(); ctx.stroke();
+  if (pal.hat === 'kasa') {
+    ctx.fillStyle = '#c89b54'; ctx.strokeStyle = '#6b3e14'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-16, -21); ctx.lineTo(0, -31); ctx.lineTo(16, -21); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'visor') {
+    ctx.fillStyle = pal.glow; ctx.fillRect(-6, -20.5, 12, 3.2);
+  } else if (pal.hat === 'horns' || pal.hat === 'dragon') {
+    ctx.fillStyle = pal.glow; ctx.beginPath();
+    ctx.moveTo(-6, -23); ctx.lineTo(-12, -33); ctx.lineTo(-2, -25); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(6, -23); ctx.lineTo(12, -33); ctx.lineTo(2, -25); ctx.closePath(); ctx.fill();
+  } else if (pal.hat === 'tricorn') {
+    ctx.fillStyle = '#3b2416'; ctx.strokeStyle = '#f4c553'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-13, -23); ctx.lineTo(0, -32); ctx.lineTo(13, -23); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (pal.hat === 'hood') {
+    ctx.fillStyle = pal.trim; ctx.beginPath(); ctx.moveTo(-10, -15); ctx.lineTo(0, -30); ctx.lineTo(10, -15); ctx.closePath(); ctx.fill();
+  } else if (pal.hat === 'goggles') {
+    ctx.fillStyle = '#4ade80'; for (const e of [-3.6, 3.6]) { ctx.beginPath(); ctx.arc(e, -18.5, 3, 0, TAU); ctx.fill(); }
+  } else if (pal.hat === 'halo') {
+    ctx.strokeStyle = pal.glow; ctx.lineWidth = 2; ell(0, -30, 9.5, 3.2); ctx.stroke();
+  }
+  if (pal.hat !== 'visor' && pal.hat !== 'goggles') {
+    ctx.fillStyle = pal.glow; for (const e of [-3.2, 3.2]) { ctx.beginPath(); ctx.arc(e, -18, 2.1, 0, TAU); ctx.fill(); }
+  }
   ctx.restore();
   // Pet diving after you with glowing tether!
   if (fc.hasPet) {
-    const px = cx + Math.sin(fc.t * 5) * 26 + 34, py = cy - 38 + Math.min(28, p * 44);
-    ctx.strokeStyle = `rgba(150, 235, 255, ${0.75 * fade})`; ctx.lineWidth = 2.5;
+    const px = cx + Math.sin(fc.t * 5) * 26 + 44, py = cy - 48 + Math.min(34, p * 52);
+    ctx.strokeStyle = `rgba(150, 235, 255, ${0.78 * fade})`; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, py); ctx.stroke();
     ctx.fillStyle = '#9cf4ff'; ctx.shadowColor = '#7cf4ff'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.arc(px, py, 9, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(px, py, 10, 0, TAU); ctx.fill();
+  }
+  // Impact shockwave ring when entering Dark Side
+  if (p > 0.65) {
+    const sp = (p - 0.65) / 0.35;
+    ctx.strokeStyle = `rgba(216, 140, 255, ${(1 - sp) * 0.9})`; ctx.lineWidth = 6 * (1 - sp);
+    ctx.beginPath(); ctx.arc(cx, cy, sp * Math.max(cw, ch) * 0.6, 0, TAU); ctx.stroke();
   }
   // Cinema letterbox bars
   const barH = Math.round(ch * 0.11 * fade);
@@ -1696,7 +1779,7 @@ function drawFallCutscene(fc) {
   // Dramatic caption
   ctx.shadowBlur = 0; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.font = '900 18px system-ui, sans-serif'; ctx.fillStyle = `rgba(220, 175, 255, ${fade})`;
-  ctx.fillText('🌑 FALLING INTO THE DARK SIDE', cw * 0.5, barH * 0.5);
+  ctx.fillText(`🌑 ${chDef.name.toUpperCase()} FALLS INTO THE DARK SIDE`, cw * 0.5, barH * 0.5);
   ctx.font = 'italic 700 15px system-ui, sans-serif'; ctx.fillStyle = `rgba(255, 238, 200, ${fade})`;
   ctx.fillText(fc.line || '', cw * 0.5, ch - barH * 0.5);
   ctx.restore();

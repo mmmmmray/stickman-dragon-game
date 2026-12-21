@@ -305,3 +305,102 @@ function updateArchitect(dt) {
   }
 }
 
+// ============================================================ MAPLESTORY JUMP QUEST + COLLAPSIBLE FINAL BOSS ARENA
+function startJumpQuest() {
+  const M = G.M, P = G.player; if (!M || !P) return false;
+  const total = 180; // ~5 minutes on a perfect run (~1.6s per platform)
+  const plats = [];
+  let px = M.W * 0.5, py = M.H * 0.85;
+  for (let i = 0; i < total; i++) {
+    const dir = (i % 6 < 3) ? 1 : -1;
+    const stepX = i === 0 ? 0 : dir * (68 + (i % 4) * 14);
+    const stepY = i === 0 ? 0 : -(56 + (i % 3) * 12);
+    px = clamp(px + stepX, 120, M.W - 120);
+    py += stepY;
+    plats.push({
+      i, x: px, y: py, baseX: px, r: i === 0 || i === total - 1 ? 56 : Math.max(24, 34 - Math.floor(i / 45) * 3),
+      moving: i > 8 && i % 5 === 0, moveAmp: 36 + (i % 3) * 14, moveSpd: 1.4 + (i % 4) * 0.35, phase: i * 0.7,
+      crumble: i > 15 && i % 7 === 0, crumbleT: 0, fallen: false,
+    });
+  }
+  G.jumpQuest = { active: true, plats, total, bestIdx: 0, startTime: G.time, falls: 0 };
+  P.x = plats[0].x; P.y = plats[0].y; P.z = 0; P.vz = 0;
+  banner('⛰️ PENULTIMATE TRIAL: SKY-SPIRE JUMP QUEST! Reach Platform 180 to face the Final Boss!', 4.2);
+  sfx('bridge');
+  return true;
+}
+function updateJumpQuest(dt) {
+  const jq = G.jumpQuest, P = G.player; if (!jq || !jq.active || !P || P.dead) return;
+  let onPlat = null;
+  for (const pl of jq.plats) {
+    if (pl.moving) pl.x = pl.baseX + Math.sin(G.time * pl.moveSpd + pl.phase) * pl.moveAmp;
+    if (pl.fallen) { pl.crumbleT -= dt; if (pl.crumbleT <= 0) pl.fallen = false; continue; }
+    if (hyp(P.x - pl.x, P.y - pl.y) <= pl.r + 10 && (P.z || 0) <= 4) {
+      onPlat = pl;
+      if (pl.i > jq.bestIdx) jq.bestIdx = pl.i;
+      if (pl.crumble && !pl.crumbleT) pl.crumbleT = 1.1;
+    }
+    if (pl.crumble && pl.crumbleT > 0 && !pl.fallen) {
+      pl.crumbleT -= dt;
+      if (pl.crumbleT <= 0) { pl.fallen = true; pl.crumbleT = 3.5; burst(pl.x, pl.y, 4, 12, ['#ff8c3a', '#44333a'], 120, 0.45, 3, 200, false); }
+    }
+  }
+  if (onPlat && onPlat.i >= jq.total - 1) {
+    jq.active = false;
+    banner('🏆 SUMMIT REACHED! ENTERING THE COLLAPSIBLE FINAL BOSS ARENA!', 3.6);
+    startFinalBossArena();
+    return;
+  }
+  if (!onPlat && (P.z || 0) <= 1 && (P.dashT || 0) <= 0) {
+    jq.falls++;
+    const base = jq.plats[0];
+    P.x = base.x; P.y = base.y; P.z = 0; P.vz = 0;
+    shake(7); sfx('hurt');
+    addText(P.x, P.y - 36, `💨 FELL! BACK TO START (Fall #${jq.falls})`, '#ff7a52', 17);
+  }
+}
+function startFinalBossArena() {
+  const M = G.M, P = G.player; if (!M || !P) return false;
+  const cx = M.W * 0.5, cy = M.H * 0.5;
+  const islands = [{ id: 0, x: cx, y: cy, r: 175, center: true, collapsed: false, warnT: 0 }];
+  for (let k = 0; k < 6; k++) {
+    const a = (k * TAU) / 6;
+    islands.push({ id: k + 1, x: cx + Math.cos(a) * 285, y: cy + Math.sin(a) * 240, r: 68, center: false, collapsed: false, warnT: 0 });
+  }
+  G.bossArena = { active: true, islands, strikeCd: 4.2 };
+  P.x = cx; P.y = cy + 60; P.z = 0;
+  if (typeof spawnAbyssalFinalBoss === 'function') spawnAbyssalFinalBoss();
+  banner('👾 FINAL BOSS ARENA: 3× ABYSSAL LEVIATHAN! Side islands collapse when blasted!', 4.2);
+  return true;
+}
+function updateBossArena(dt) {
+  const ba = G.bossArena, P = G.player; if (!ba || !ba.active || !P || P.dead) return;
+  ba.strikeCd -= dt;
+  if (ba.strikeCd <= 0) {
+    ba.strikeCd = 4.6;
+    const intact = ba.islands.filter((is) => !is.center && !is.collapsed && is.warnT <= 0);
+    if (intact.length) {
+      const target = intact[(Math.random() * intact.length) | 0];
+      target.warnT = 1.7;
+      addText(target.x, target.y - 24, '⚠️ ISLAND TARGETED!', '#f0abfc', 16);
+    }
+  }
+  for (const is of ba.islands) {
+    if (is.warnT > 0) {
+      is.warnT -= dt;
+      if (is.warnT <= 0) {
+        is.collapsed = true;
+        shake(12); sfx('boom');
+        burst(is.x, is.y, 12, 34, ['#c084fc', '#ff6020', '#2a1838'], 220, 0.75, 4, 240, true);
+        addRing(is.x, is.y, 10, is.r * 1.4, 0.55, '192,132,252');
+        banner('💥 AN OUTER ISLAND COLLAPSED INTO THE ABYSS!', 2.4);
+        if (hyp(P.x - is.x, P.y - is.y) < is.r && (P.z || 0) <= 4) {
+          hurtPlayer(18);
+          const cx = ba.islands[0].x, cy = ba.islands[0].y;
+          P.x = lerp(P.x, cx, 0.45); P.y = lerp(P.y, cy, 0.45);
+        }
+      }
+    }
+  }
+}
+

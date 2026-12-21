@@ -582,7 +582,7 @@ function newGame(isPreview, carryOver) {
     player: P, stats: P.stats, time: 0, chests: [], pickups: [], bullets: [], fireballs: [], hazards: [], minions: [], dashTrail: [],
     parts: [], texts: [], arcs: [], rings: [], beams: [], chestReveals: [], chaosPickups: [], chaosBosses: [], chaosTimer: 11, opened: carryOver ? G.opened : 0, score: carryOver ? G.score : 0, pending: 0, pendingQueue: [],
     powerBar: carryOver && G.powerBar ? G.powerBar : makeDefaultPowerBar(),
-    darkSide: makeDefaultDarkSide(), architect: makeDefaultArchitect(),
+    darkSide: makeDefaultDarkSide(), architect: makeDefaultArchitect(), pet: makePetState(carryOver ? G.pet : null, P),
     picks: carryOver ? G.picks : {}, deck: carryOver ? G.deck : [], vaultDeck: carryOver ? G.vaultDeck : [], ascDeck: carryOver ? (G.ascDeck || []) : [], offers: null, shake: 0, flash: 0,
     dragonTamer: carryOver ? (G.dragonTamer || 0) : 0, forbidden: carryOver ? (G.forbidden || []) : [], wizard: { open: false, chests: [] }, journalPage: null,
     journalDrops: [], portals: null, miniWyrm: null, keylessVaults: 0, floodUnscathed: false, lastFoundJournal: null,
@@ -1578,6 +1578,91 @@ function updateChaos(dt) {
           break;
         }
       }
+    }
+  }
+}
+
+// ============================================================ COMPANION PET SYSTEM (10 PETS + 100 UNIQUE POWER-UPS)
+function makePetState(prev, P) {
+  const DP = window.DRAGON_PETS;
+  const def = DP ? DP.getPetById(DP.loadSelectedPet()) : { id: 'ember_fox', emoji: '🦊', name: 'Ember Fox', col: '#ff7a2a' };
+  if (prev && prev.id === def.id) {
+    prev.x = P ? P.x - 32 : prev.x; prev.y = P ? P.y + 18 : prev.y;
+    return prev;
+  }
+  const mods = DP ? DP.makeDefaultPetMods() : { dmgMult: 1, rofMult: 1, spdMult: 1, bossMult: 1, range: 280, magnetR: 60, echoes: 0, scale: 1 };
+  if (def.id === 'magma_hound' || def.id === 'obsidian_tortoise') mods.interceptCd = 8;
+  if (def.id === 'shadow_cat') mods.magnetR += 120;
+  if (def.id === 'vampire_bat') mods.lifesteal += 0.08;
+  if (def.id === 'storm_falcon') mods.chain += 2;
+  if (def.id === 'astral_kirin') mods.pierce += 2;
+  return { id: def.id, emoji: def.emoji, name: def.name, col: def.col, x: P ? P.x - 32 : 0, y: P ? P.y + 18 : 0, ang: 0, atkCd: 0.4, interceptT: 0, novaT: 6, upgrades: [], mods };
+}
+function renderPetPicker() {
+  const box = $('petgrid'), DP = window.DRAGON_PETS; if (!box || !DP) return;
+  const sel = DP.loadSelectedPet();
+  box.innerHTML = DP.PETS.map((p) => {
+    const on = p.id === sel;
+    return `<button type="button" class="cos-btn${on ? ' active' : ''}" data-petid="${p.id}" title="${p.name} (${p.role}): ${p.desc}" style="padding:4px 8px;font-size:11.5px;">${p.emoji} ${p.name}</button>`;
+  }).join('');
+  box.querySelectorAll('[data-petid]').forEach((btn) => {
+    btn.onclick = () => { DP.saveSelectedPet(btn.dataset.petid); renderPetPicker(); };
+  });
+}
+function grantPetPowerUp() {
+  const DP = window.DRAGON_PETS, pet = G.pet; if (!DP || !pet) return null;
+  const owned = new Set(pet.upgrades);
+  const pool = DP.PET_UPGRADES.filter((u) => !owned.has(u.id));
+  const up = pool.length ? pool[(Math.random() * pool.length) | 0] : DP.PET_UPGRADES[(Math.random() * DP.PET_UPGRADES.length) | 0];
+  if (!up) return null;
+  try { up.apply(pet.mods); } catch (e) { /* ignore */ }
+  pet.upgrades.push(up.id);
+  if (pet.upgrades.length % 5 === 0) pet.mods.scale = Math.min(1.8, (pet.mods.scale || 1) + 0.08);
+  addText(pet.x, pet.y - 26, `+🐾 ${up.emoji} ${up.name}`, pet.col, 13);
+  return up;
+}
+function updatePet(dt) {
+  const pet = G.pet, P = G.player; if (!pet || !P || P.dead || G.state !== 'playing') return;
+  const m = pet.mods;
+  pet.ang += dt * 2.2 * (m.spdMult || 1);
+  const tx = P.x + Math.cos(pet.ang) * 44, ty = P.y + Math.sin(pet.ang) * 38;
+  pet.x += (tx - pet.x) * Math.min(1, dt * 6.5 * (m.spdMult || 1));
+  pet.y += (ty - pet.y) * Math.min(1, dt * 6.5 * (m.spdMult || 1));
+  if (m.hpRegen > 0 && P.hp < G.stats.maxHp) P.hp = Math.min(G.stats.maxHp, P.hp + m.hpRegen * dt);
+  if (m.interceptCd > 0) {
+    pet.interceptT = Math.max(0, pet.interceptT - dt);
+    if (pet.interceptT <= 0 && G.fireballs.length) {
+      for (let i = G.fireballs.length - 1; i >= 0; i--) {
+        const fb = G.fireballs[i];
+        if (hyp(fb.x - P.x, fb.y - P.y) < 95) {
+          swapPop(G.fireballs, i); pet.interceptT = m.interceptCd;
+          addRing(pet.x, pet.y, 6, 48, 0.35, '255,232,120'); addText(pet.x, pet.y - 24, '🛡️ PARRIED!', '#ffe878', 13); break;
+        }
+      }
+    }
+  }
+  // Auto-attack nearest valid target (Dragon on Right Side, Chaos Bosses, Architect, or Dark-Side Animals)
+  pet.atkCd -= dt;
+  if (pet.atkCd <= 0) {
+    const range = m.range || 280;
+    let best = null, bestD = range, kind = '';
+    if (G.architect && G.architect.active && hyp(G.architect.x - pet.x, G.architect.y - pet.y) < bestD) { best = G.architect; bestD = hyp(G.architect.x - pet.x, G.architect.y - pet.y); kind = 'arch'; }
+    if (!best && G.chaosBosses) for (const b of G.chaosBosses) { const d = hyp(b.x - pet.x, b.y - pet.y); if (d < bestD) { best = b; bestD = d; kind = 'boss'; } }
+    if (!best && G.darkSide && G.darkSide.active && G.darkSide.animals) {
+      for (const a of G.darkSide.animals) { const d = hyp(a.x - pet.x, a.y - pet.y); if (d < bestD) { best = a; bestD = d; kind = 'animal'; } }
+    }
+    if (!best && !(G.darkSide && G.darkSide.active) && G.dragon) {
+      for (const s of G.dragon.segs) if (s.alive) { const d = hyp(s.x - pet.x, s.y - pet.y); if (d < bestD) { best = s; bestD = d; kind = 'seg'; } }
+    }
+    if (best) {
+      pet.atkCd = Math.max(0.18, 0.72 / (m.rofMult || 1));
+      const baseDmg = (12 + G.stats.damage * (0.35 + (m.mirrorSynergy || 0))) * (m.dmgMult || 1) * (1 + (m.echoes || 0) * 0.6);
+      const isCrit = Math.random() < (m.crit || 0.08);
+      const dmg = Math.round(baseDmg * (isCrit ? (m.critDmg || 1.6) : 1) * (kind === 'boss' || kind === 'arch' ? (m.bossMult || 1) : (kind === 'animal' ? (m.animalMult || 1) : 1)));
+      if (kind === 'seg') damageSeg(best, dmg, { col: pet.col, label: pet.emoji });
+      else best.hp -= dmg;
+      if (m.lifesteal > 0 && P.hp < G.stats.maxHp) P.hp = Math.min(G.stats.maxHp, P.hp + Math.min(8, dmg * m.lifesteal));
+      G.arcs.push({ x1: pet.x, y1: pet.y, x2: best.x, y2: best.y, col: pet.col, life: 0.14, max: 0.14 });
     }
   }
 }
@@ -3636,6 +3721,7 @@ function claimPendingUpgrade() {
     for (let k = 0; k < mult; k++) applyUpgrade(up);
     boostPowerBar(up, mult);
     spawnChestReveal(rx, ry, up, mult);
+    grantPetPowerUp();
     let bonusUp = null;
     if (G.asc && G.asc.forbFateDice) {
       bonusUp = drawSingleUpgrade(mode);
@@ -3914,6 +4000,7 @@ function update(dt) {
   updateDarkSide(dt);
   updateArchitect(dt);
   updateChaos(dt);
+  updatePet(dt);
   stepEffects(dt);
   if (G.pending > 0 && G.state === 'playing' && !(fx && (fx.swap.active || fx.drone.active || fx.riderT > 0))) claimPendingUpgrade();
   updateHUD();
@@ -5040,6 +5127,21 @@ function drawWorld() {
       hpBar(sx, sy - 28, 42, b.hp / b.maxHp, b.col);
     }
   }
+  if (G.pet && G.player && !G.player.dead) {
+    const pet = G.pet, sc = pet.mods ? (pet.mods.scale || 1) : 1;
+    const sx = pet.x + SKX * pet.y, sy = SKY * pet.y - 10 - Math.sin(G.time * 6) * 3;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(20,10,28,0.62)'; ctx.beginPath(); ctx.arc(sx, sy, 15 * sc, 0, TAU); ctx.fill();
+    ctx.strokeStyle = pet.col; ctx.lineWidth = 2; ctx.stroke();
+    ctx.font = `900 ${Math.round(18 * sc)}px system-ui,sans-serif`; ctx.fillStyle = '#fff';
+    ctx.fillText(pet.emoji, sx, sy + 6 * sc);
+    if (pet.upgrades.length) {
+      ctx.font = '900 9.5px system-ui,sans-serif'; ctx.fillStyle = '#ffe878';
+      ctx.fillText(`LV.${pet.upgrades.length}`, sx, sy - 17 * sc);
+    }
+    ctx.restore();
+  }
   if (G.chestReveals && G.chestReveals.length) {
     ctx.textAlign = 'center';
     for (const r of G.chestReveals) {
@@ -5655,7 +5757,7 @@ G.getSpectateSnapshot = function () {
 
 applyGraphicsSetting();
 bindInput();
-renderCharGrid();
+renderCharGrid(); renderPetPicker();
 syncSettingsUI();
 syncMetaUI();
 // build an immediate live world backdrop for the title screen

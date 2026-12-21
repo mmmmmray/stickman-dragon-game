@@ -1656,22 +1656,39 @@ function grantPetPowerUp() {
   return up;
 }
 function updatePet(dt) {
-  const pet = G.pet, P = G.player; if (!pet || !pet.discovered || !P || P.dead || G.state !== 'playing') return;
+  const pet = G.pet, P = G.player, M = G.M; if (!pet || !pet.discovered || !P || P.dead || G.state !== 'playing') return;
   const m = pet.mods;
   pet.ang += dt * 2.2 * (m.spdMult || 1);
   const tx = P.x + Math.cos(pet.ang) * 44, ty = P.y + Math.sin(pet.ang) * 38;
+  const ox = pet.x, oy = pet.y;
   pet.x += (tx - pet.x) * Math.min(1, dt * 6.5 * (m.spdMult || 1));
   pet.y += (ty - pet.y) * Math.min(1, dt * 6.5 * (m.spdMult || 1));
+  pet.vx = (pet.x - ox) / Math.max(0.001, dt);
+  pet.vy = (pet.y - oy) / Math.max(0.001, dt);
+  // Pet jump mechanics (hops excitedly when hero jumps or when crossing a lava gap!)
+  pet.z = pet.z || 0; pet.vz = pet.vz || 0; pet.hurtT = Math.max(0, (pet.hurtT || 0) - dt);
+  const overGap = M && !walkable(M, pet.x, pet.y, false);
+  if (pet.z <= 0 && ((P.z || 0) > 12 || overGap)) {
+    pet.vz = 230;
+    burst(pet.x, pet.y, 2, 6, [pet.col, '#ffffff'], 70, 0.25, 2, 160, false);
+  }
+  if (pet.z > 0 || pet.vz > 0) {
+    pet.z += pet.vz * dt;
+    pet.vz -= 680 * dt;
+    if (pet.z <= 0) { pet.z = 0; pet.vz = 0; }
+  }
   if (m.hpRegen > 0 && P.hp < G.stats.maxHp) P.hp = Math.min(G.stats.maxHp, P.hp + m.hpRegen * dt);
-  if (m.interceptCd > 0) {
-    pet.interceptT = Math.max(0, pet.interceptT - dt);
-    if (pet.interceptT <= 0 && G.fireballs.length) {
-      for (let i = G.fireballs.length - 1; i >= 0; i--) {
-        const fb = G.fireballs[i];
-        if (hyp(fb.x - P.x, fb.y - P.y) < 95) {
-          swapPop(G.fireballs, i); pet.interceptT = m.interceptCd;
-          addRing(pet.x, pet.y, 6, 48, 0.35, '255,232,120'); addText(pet.x, pet.y - 24, '🛡️ PARRIED!', '#ffe878', 13); break;
-        }
+  // Pet damage sprite & fireball parry/hit reaction
+  if (G.fireballs.length) {
+    pet.interceptT = Math.max(0, (pet.interceptT || 0) - dt);
+    for (let i = G.fireballs.length - 1; i >= 0; i--) {
+      const fb = G.fireballs[i];
+      if (m.interceptCd > 0 && pet.interceptT <= 0 && hyp(fb.x - P.x, fb.y - P.y) < 95) {
+        swapPop(G.fireballs, i); pet.interceptT = m.interceptCd; pet.hurtT = 0.42; pet.vz = 150;
+        addRing(pet.x, pet.y, 6, 48, 0.35, '255,232,120'); addText(pet.x, pet.y - 24, '🛡️ PARRIED!', '#ffe878', 13); break;
+      } else if (pet.hurtT <= 0 && hyp(fb.x - pet.x, fb.y - pet.y) < 22) {
+        pet.hurtT = 0.45; pet.vz = 160;
+        burst(pet.x, pet.y, 12, 8, ['#ff425a', '#ffe878'], 110, 0.3, 2.2, 160, true);
       }
     }
   }
@@ -5169,18 +5186,8 @@ function drawWorld() {
   }
   if (G.pet && G.pet.discovered && G.player && !G.player.dead) {
     const pet = G.pet, sc = pet.mods ? (pet.mods.scale || 1) : 1;
-    const sx = pet.x + SKX * pet.y, sy = SKY * pet.y - 10 - Math.sin(G.time * 6) * 3;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(20,10,28,0.62)'; ctx.beginPath(); ctx.arc(sx, sy, 15 * sc, 0, TAU); ctx.fill();
-    ctx.strokeStyle = pet.col; ctx.lineWidth = 2; ctx.stroke();
-    ctx.font = `900 ${Math.round(18 * sc)}px system-ui,sans-serif`; ctx.fillStyle = '#fff';
-    ctx.fillText(pet.emoji, sx, sy + 6 * sc);
-    if (pet.upgrades.length) {
-      ctx.font = '900 9.5px system-ui,sans-serif'; ctx.fillStyle = '#ffe878';
-      ctx.fillText(`LV.${pet.upgrades.length}`, sx, sy - 17 * sc);
-    }
-    ctx.restore();
+    const sx = pet.x + SKX * pet.y, sy = SKY * pet.y;
+    if (window.DRAGON_PETS && window.DRAGON_PETS.drawPet) window.DRAGON_PETS.drawPet(ctx, pet, sx, sy, sc, G.time);
   }
   if (G.chestReveals && G.chestReveals.length) {
     ctx.textAlign = 'center';

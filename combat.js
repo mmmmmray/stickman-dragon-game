@@ -447,6 +447,7 @@ function updateFireballsAndHazards(dt) {
         addRing(f.x, f.y, 4, 28, 0.2, '180,140,255', true);
       }
     }
+    if (!f.trail) f.trail = [];
     f.trail.push(f.x, f.y); if (f.trail.length > 16) f.trail.splice(0, 2);
     if (Math.random() < dt * 16) burst(f.x, f.y, 16, 1, f.friendly ? ['#7cf4ff', '#ffe066'] : ['#ffaa20', '#ff4010'], 35, 0.24, 2.4, -20, true);
     if (f.friendly) {

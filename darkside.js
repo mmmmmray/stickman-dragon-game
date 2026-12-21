@@ -406,6 +406,18 @@ function updateBossArena(dt) {
 
 
 // ============================================================ OUTER FLOATING ISLANDS + TRANSLUCENT UPPER PLATFORMS
+const SKY_LAYER_THEMES = [
+  { name: 'Sky-Stone',      top: '#1e4b6e', side: '#0f283d', rim: '#7cf4ff' },
+  { name: 'Emerald Terrace',top: '#165b4a', side: '#0b3329', rim: '#5effa8' },
+  { name: 'Sun-Gold Deck',  top: '#6e5214', side: '#3d2c08', rim: '#ffe066' },
+  { name: 'Amber Spire',    top: '#783816', side: '#421d09', rim: '#ff9e44' },
+  { name: 'Coral Cloud',    top: '#7a2540', side: '#421020', rim: '#ff78a8' },
+  { name: 'Amethyst Tier',  top: '#4e247a', side: '#291042', rim: '#d08cff' },
+  { name: 'Violet Rift',    top: '#391b7a', side: '#1c0b42', rim: '#a87bff' },
+  { name: 'Star-Cobalt',    top: '#1b347a', side: '#0c1942', rim: '#78b8ff' },
+  { name: 'Radiant Ivory',  top: '#5c586e', side: '#2f2c3b', rim: '#f8fafc' },
+  { name: 'Crown Summit',   top: '#7a5c14', side: '#423006', rim: '#fff08a' },
+];
 function initSkyTerrain(M) {
   if (!M) return;
   const cx = M.W * 0.5, cy = M.H * 0.5;
@@ -416,16 +428,29 @@ function initSkyTerrain(M) {
     { x: cx + 140,          y: M.H - MARGIN + 92, r: 56, col: '#483a5b', item: 'lightning', taken: false },
     { x: M.W - MARGIN + 88, y: MARGIN - 78,       r: 54, col: '#3a5b4a', item: 'potion',    taken: false },
   ];
-  M.upperPlats = [
-    { x: cx - 150, y: cy - 110, r: 74, z: 48, item: 'potion',    taken: false },
-    { x: cx + 150, y: cy - 110, r: 74, z: 48, item: 'shield',    taken: false },
-    { x: cx - 140, y: cy + 115, r: 72, z: 48, item: 'lightning', taken: false },
-    { x: cx + 140, y: cy + 115, r: 72, z: 48, item: 'bomb',      taken: false },
-  ];
-  const u1 = nearestNode(M, cx - 150, cy - 110), u2 = nearestNode(M, cx + 140, cy + 115);
+  // 10 ascending 3D sky layers (L1..L10) spiraling above the maze, each jumpable from the previous layer!
+  const itemPool = ['potion', 'shield', 'lightning', 'bomb', 'potion', 'shield', 'lightning', 'bomb', 'potion', 'shield'];
+  M.upperPlats = [];
+  for (let i = 0; i < 10; i++) {
+    const layer = i + 1;
+    const ang = i * 0.72 - 0.6;
+    const rad = 125 + (i % 3) * 38;
+    const th = SKY_LAYER_THEMES[i];
+    M.upperPlats.push({
+      layer, name: th.name, top: th.top, side: th.side, rim: th.rim,
+      x: cx + Math.cos(ang) * rad,
+      y: cy + Math.sin(ang) * (rad * 0.78),
+      r: Math.max(54, 76 - i * 2),
+      z: layer * 48,
+      item: itemPool[i],
+      taken: false,
+    });
+  }
+  const u1 = nearestNode(M, M.upperPlats[0].x, M.upperPlats[0].y);
+  const u2 = nearestNode(M, M.upperPlats[2].x, M.upperPlats[2].y);
   M.updrafts = [
-    { x: nodeX(M, u1), y: nodeY(M, u1), r: 24, cd: 0 },
-    { x: nodeX(M, u2), y: nodeY(M, u2), r: 24, cd: 0 },
+    { x: nodeX(M, u1), y: nodeY(M, u1), r: 26, cd: 0 },
+    { x: nodeX(M, u2), y: nodeY(M, u2), r: 26, cd: 0 },
   ];
 }
 function updateSkyTerrain(dt) {
@@ -442,28 +467,38 @@ function updateSkyTerrain(dt) {
   }
   for (const u of (M.updrafts || [])) {
     if (u.cd > 0) { u.cd = Math.max(0, u.cd - dt); continue; }
-    if ((P.z || 0) < 12 && hyp(P.x - u.x, P.y - u.y) < u.r) {
-      u.cd = 1.6;
-      P.z = 14; P.vz = 435;
+    if ((P.z || 0) < 16 && hyp(P.x - u.x, P.y - u.y) < u.r) {
+      u.cd = 1.4;
+      P.z = 16; P.vz = 450;
       sfx('jump');
       addRing(u.x, u.y, 6, 54, 0.35, '125,245,255');
       addText(P.x, P.y - 34, '🌪️ UPDRAFT LAUNCH!', '#7cf4ff', 15);
     }
   }
+  // Check 10 Elevated Upper Platforms (highest matching layer first!)
   let onUp = null;
-  for (const up of (M.upperPlats || [])) {
+  const plats = M.upperPlats || [];
+  for (let i = plats.length - 1; i >= 0; i--) {
+    const up = plats[i];
     if (hyp(P.x - up.x, P.y - up.y) <= up.r) {
-      if ((P.z || 0) >= up.z - 8 && (P.vz || 0) <= 0) {
+      if ((P.z || 0) >= up.z - 10 && (P.vz || 0) <= 0) {
         onUp = up;
         P.z = up.z; P.vz = 0; P.airJumps = 0;
-      }
-      if (onUp && !up.taken && hyp(P.x - up.x, P.y - up.y) < 30) {
-        up.taken = true;
-        giveItem(up.item);
-        G.score += 300;
-        addText(up.x, up.y - 54, '☁️ SKY-PLATFORM LOOT! +300', '#9cf4ff', 16);
+        if (P.skyLayer !== up.layer) {
+          P.skyLayer = up.layer;
+          addText(P.x, P.y - up.z - 36, `☁️ LAYER ${up.layer} · ${up.name.toUpperCase()}`, up.rim, 16);
+          sfx('pick');
+        }
+        if (!up.taken && hyp(P.x - up.x, P.y - up.y) < 32) {
+          up.taken = true;
+          giveItem(up.item);
+          G.score += 250 + up.layer * 75;
+          addText(up.x, up.y - up.z - 28, `✨ L${up.layer} LOOT! +${250 + up.layer * 75}`, up.rim, 16);
+        }
+        break;
       }
     }
   }
   P.onUpper = !!onUp;
+  if (!onUp) P.skyLayer = 0;
 }

@@ -984,7 +984,7 @@ function drawWorld() {
     for (const f of G.fireballs) {
       const fx = f.x + SKX * f.y, fy = SKY * f.y - 15; if (!inView(fx, fy, 40)) { f._vis = 0; continue; }
       f._vis = 1; f._fx = fx; f._fy = fy;
-      if (f.trail.length >= 4) { ctx.moveTo(f.trail[0] + SKX * f.trail[1], SKY * f.trail[1] - 15); ctx.lineTo(fx, fy); hasFb = true; }
+      if (f.trail && f.trail.length >= 4) { ctx.moveTo(f.trail[0] + SKX * f.trail[1], SKY * f.trail[1] - 15); ctx.lineTo(fx, fy); hasFb = true; }
     }
     if (hasFb) ctx.stroke();
     for (const f of G.fireballs) if (f._vis) { const gs = (f.r + 7) * 2.2; ctx.drawImage(SPR.glowFire, f._fx - gs * 0.5, f._fy - gs * 0.5, gs, gs); }
@@ -1150,21 +1150,42 @@ function drawWorld() {
       ell(sx, sy - p * 26, u.r * (0.6 + p * 0.5), u.r * 0.4 * (0.6 + p * 0.5)); ctx.stroke();
       ctx.fillStyle = 'rgba(125,245,255,0.28)'; ell(sx, sy, u.r, u.r * 0.56); ctx.fill();
     }
-    const onUp = !!(G.player && G.player.onUpper);
-    ctx.save();
-    ctx.globalAlpha = onUp ? 0.86 : 0.42; // Translucent when below so you can ALWAYS see through!
+    const curLayer = (G.player && G.player.skyLayer) || 0;
     for (const up of (G.M.upperPlats || [])) {
-      const sx = up.x + SKX * up.y, sy = SKY * up.y - up.z;
-      if (!inView(sx, sy, 100)) continue;
-      ctx.fillStyle = '#1e3a5f'; ctx.strokeStyle = '#7cf4ff'; ctx.lineWidth = 2.2;
+      const sx = up.x + SKX * up.y, gy = SKY * up.y, sy = gy - up.z;
+      if (!inView(sx, sy, 120)) continue;
+      const isCur = up.layer === curLayer;
+      const isAbove = up.layer > curLayer;
+      ctx.save();
+      // Subtle ground drop-shadow so height above the maze is immediately readable
+      ctx.globalAlpha = isCur ? 0.32 : 0.14;
+      ctx.fillStyle = '#06030a';
+      ell(sx, gy + 4, up.r * 0.85, up.r * 0.45); ctx.fill();
+      // Smart see-through opacity: translucent when above you, crisp & solid when standing on it!
+      ctx.globalAlpha = isCur ? 0.95 : (isAbove ? 0.30 : 0.62);
+      // 3D extruded slab thickness (side wall)
+      const thick = 11;
+      ctx.fillStyle = up.side || '#0f283d';
+      ell(sx, sy + thick, up.r, up.r * 0.56); ctx.fill();
+      // Top surface deck
+      ctx.fillStyle = up.top || '#1e4b6e';
+      ctx.strokeStyle = up.rim || '#7cf4ff';
+      ctx.lineWidth = isCur ? 3.2 : 2.0;
       ell(sx, sy, up.r, up.r * 0.56); ctx.fill(); ctx.stroke();
+      // Inner carved ring so it reads unmistakably as a walkable platform
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.2;
+      ell(sx, sy, up.r * 0.72, up.r * 0.39); ctx.stroke();
+      // Layer badge (L1..L10) + glowing active indicator
+      ctx.font = '900 12px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = up.rim || '#7cf4ff';
+      ctx.fillText(isCur ? `★ L${up.layer} · ${up.name}` : `L${up.layer}`, sx, sy + up.r * 0.34);
       if (!up.taken) {
         const it = ITEMS[up.item];
-        ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#e0f2fe';
-        ctx.fillText((it && it.emoji) || '✨', sx, sy - 6 + Math.sin(G.time * 4.5) * 3);
+        ctx.font = '900 18px system-ui,sans-serif'; ctx.fillStyle = '#fff';
+        ctx.fillText((it && it.emoji) || '✨', sx, sy - 6 + Math.sin(G.time * 4.5 + up.layer) * 3);
       }
+      ctx.restore();
     }
-    ctx.restore();
   }
   if (G.jumpQuest && G.jumpQuest.active) {
     for (const pl of G.jumpQuest.plats) {

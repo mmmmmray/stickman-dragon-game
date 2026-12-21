@@ -93,7 +93,7 @@ function triggerChaosPickup(cp) {
   } else if (id === 'chaos_doppel') {
     spawnChaosBoss('doppel', rx, ry, { emoji: '🥷', name: 'Dark Clone', hp: 220, spd: 155, fireCd: 1.6, col: '#c28bff' });
   } else if (id === 'chaos_meteors') {
-    for (let k = 0; k < 6; k++) G.fireballs.push({ x: P.x + rnd(-220, 220), y: P.y + rnd(-220, 220), vx: rnd(-90, 90), vy: rnd(-90, 90), r: 11, dmg: 16, life: 3.2, max: 3.2 });
+    for (let k = 0; k < 6; k++) G.fireballs.push({ x: P.x + rnd(-220, 220), y: P.y + rnd(-220, 220), vx: rnd(-90, 90), vy: rnd(-90, 90), r: 11, dmg: 16, life: 3.2, max: 3.2, trail: [] });
   } else if (id === 'chaos_vortex') {
     spawnChaosBoss('vortex', rx, ry, { emoji: '🌀', name: 'Singularity', hp: 240, spd: 40, col: '#a86bff', life: 14 });
   } else if (id === 'chaos_swarm') {
@@ -128,7 +128,7 @@ function updateChaos(dt) {
   }
   for (let i = G.chaosBosses.length - 1; i >= 0; i--) {
     const b = G.chaosBosses[i]; b.phase += dt;
-    if ((b.life -= dt) <= 0) { G.chaosBosses.splice(i, 1); continue; }
+    if ((b.life -= dt) <= 0 || b.hp <= 0) { G.chaosBosses.splice(i, 1); continue; }
     if (b.accel) b.spd = Math.min(260, b.spd + b.accel * dt);
     if (b.teleportCd > 0 && (b.tpTimer -= dt) <= 0) {
       b.tpTimer = b.teleportCd;
@@ -150,7 +150,7 @@ function updateChaos(dt) {
     if (b.kind === 'vortex' && dist < 240 && dist > 18) { P.x -= (dx / dist) * 65 * dt; P.y -= (dy / dist) * 65 * dt; }
     if (b.fireCd > 0 && (b.fTimer -= dt) <= 0) {
       b.fTimer = b.fireCd;
-      G.fireballs.push({ x: b.x, y: b.y, vx: (dx / dist) * 210, vy: (dy / dist) * 210, r: 9, dmg: 12, life: 2.6, max: 2.6 });
+      G.fireballs.push({ x: b.x, y: b.y, vx: (dx / dist) * 210, vy: (dy / dist) * 210, r: 9, dmg: 12, life: 2.6, max: 2.6, trail: [] });
     }
     if (b.hitCd > 0) b.hitCd -= dt;
     if (dist < 28 && !(b.hitCd > 0) && P.invul <= 0 && P.dashT <= 0) { b.hitCd = 1.4; hurtPlayer(12); P.invul = 0.9; }

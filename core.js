@@ -2353,17 +2353,19 @@ G.debug = {
   sim(secs, fn) { const n = Math.round(secs * 60); for (let i = 0; i < n && (G.state === 'playing' || G.state === 'ending'); i++) { if (fn) fn(G, i); update(1 / 60); if (G.state === 'upgrade') G.debug.pickOffer(0); } return G.state; },
 };
 
-G.fn = {
-  fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
-  updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, getAscUpgrades, getForbiddenRelics, applyForbiddenRelic, findUpgradeById, sanitizeStats, dragonSpeed,
-  pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest, breakMetalChest,
-  toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, triggerJump, startDragonFlight,
-  usePotion, useActiveItem, giveItem, nextLevel, spawnMinion, damageMinion, addCombo, checkBossPhases, isSolidTile, walkable,
-  checkSynergies, styleRank, distField, ascPowerMult, spawnPickup, spawnPoisonPickup, hitPoisonOrb, updatePickups, fmtNum,
-  tamerStats, devourMinion, crushVaultWithDragon, triggerSwapSelfCrash, fireRiderBreath, openWizardModal, pickWizardChest, leaveWizardIsland, showJournalPage, closeJournalModal, openJournalCodex,
-  awardFieldJournal, spawnWindJournalPage, updateJournalDrops,
-  openWorkshopModal, closeWorkshopModal, openAltarModal, acceptCursedPact, leaveAltar, downloadRunCard, buildRunCardSummary, boostAdrenalineChain, trackBounty, activeCosmetic, SYNERGIES,
-};
+function initCoreExports() {
+  G.fn = {
+    fireVolley, spawnBullet, updateBullets, explode, chainFrom, hurtPlayer, damageSeg, damageChest, killSeg,
+    updatePlayer, updateDragon, retractDragon, applyUpgrade, getUpgrades, getAscUpgrades, getForbiddenRelics, applyForbiddenRelic, findUpgradeById, sanitizeStats, dragonSpeed,
+    pickAutoTarget, update, updateBridges, updateAnomalies, makeChest, openChest, unlockMetalChest, breakMetalChest,
+    toggleFirstPerson, triggerAnomaly, fireDroneStrike, triggerDash, triggerJump, startDragonFlight,
+    usePotion, useActiveItem, giveItem, nextLevel, spawnMinion, damageMinion, addCombo, checkBossPhases, isSolidTile, walkable,
+    checkSynergies, styleRank, distField, ascPowerMult, spawnPickup, spawnPoisonPickup, hitPoisonOrb, updatePickups, fmtNum,
+    tamerStats, devourMinion, crushVaultWithDragon, triggerSwapSelfCrash, fireRiderBreath, openWizardModal, pickWizardChest, leaveWizardIsland, showJournalPage, closeJournalModal, openJournalCodex,
+    awardFieldJournal, spawnWindJournalPage, updateJournalDrops,
+    openWorkshopModal, closeWorkshopModal, openAltarModal, acceptCursedPact, leaveAltar, downloadRunCard, buildRunCardSummary, boostAdrenalineChain, trackBounty, activeCosmetic, SYNERGIES,
+  };
+}
 
 function updateBridges(dt) {
   const M = G.M, P = G.player; if (!M || !M.bridges || !M.bridges.length) return;
@@ -2596,6 +2598,7 @@ G.getSpectateSnapshot = function () {
 };
 
 function bootDragonRun() {
+  initCoreExports();
   applyGraphicsSetting();
   bindInput();
   renderCharGrid(); renderPetPicker();

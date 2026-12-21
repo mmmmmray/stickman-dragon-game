@@ -1129,6 +1129,43 @@ function drawWorld() {
       ctx.font = '900 10px system-ui,sans-serif'; ctx.fillStyle = '#ff9ec2'; ctx.fillText(cp.name, sx, sy - 22);
     }
   }
+  if (G.M && G.M.outerIslands && !(G.darkSide && G.darkSide.active)) {
+    for (const is of G.M.outerIslands) {
+      const sx = is.x + SKX * is.y, sy = SKY * is.y;
+      if (!inView(sx, sy, 90)) continue;
+      ctx.fillStyle = '#1f1622'; ell(sx, sy + 10, is.r * 0.96, is.r * 0.56); ctx.fill();
+      ctx.fillStyle = is.col; ctx.strokeStyle = '#ff9852'; ctx.lineWidth = 2.2;
+      ell(sx, sy, is.r, is.r * 0.58); ctx.fill(); ctx.stroke();
+      if (!is.taken) {
+        const it = ITEMS[is.item];
+        ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#ffe066';
+        ctx.fillText((it && it.emoji) || '🎁', sx, sy - 6 + Math.sin(G.time * 4) * 3);
+      }
+    }
+    for (const u of (G.M.updrafts || [])) {
+      const sx = u.x + SKX * u.y, sy = SKY * u.y;
+      if (!inView(sx, sy, 50)) continue;
+      const p = (G.time * 1.8) % 1;
+      ctx.strokeStyle = `rgba(125,245,255,${(1 - p) * 0.85})`; ctx.lineWidth = 2.5;
+      ell(sx, sy - p * 26, u.r * (0.6 + p * 0.5), u.r * 0.4 * (0.6 + p * 0.5)); ctx.stroke();
+      ctx.fillStyle = 'rgba(125,245,255,0.28)'; ell(sx, sy, u.r, u.r * 0.56); ctx.fill();
+    }
+    const onUp = !!(G.player && G.player.onUpper);
+    ctx.save();
+    ctx.globalAlpha = onUp ? 0.86 : 0.42; // Translucent when below so you can ALWAYS see through!
+    for (const up of (G.M.upperPlats || [])) {
+      const sx = up.x + SKX * up.y, sy = SKY * up.y - up.z;
+      if (!inView(sx, sy, 100)) continue;
+      ctx.fillStyle = '#1e3a5f'; ctx.strokeStyle = '#7cf4ff'; ctx.lineWidth = 2.2;
+      ell(sx, sy, up.r, up.r * 0.56); ctx.fill(); ctx.stroke();
+      if (!up.taken) {
+        const it = ITEMS[up.item];
+        ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#e0f2fe';
+        ctx.fillText((it && it.emoji) || '✨', sx, sy - 6 + Math.sin(G.time * 4.5) * 3);
+      }
+    }
+    ctx.restore();
+  }
   if (G.jumpQuest && G.jumpQuest.active) {
     for (const pl of G.jumpQuest.plats) {
       if (pl.fallen) continue;
@@ -1675,10 +1712,9 @@ function drawOverlay() {
     ctx.globalAlpha = 0.85; ctx.fillStyle = '#ffdf9a'; ctx.beginPath(); ctx.arc(j.bx + j.vx * 40, j.by + j.vy * 40, 24, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
   }
   if (G.lowHpPulse > 0.02 && G.state === 'playing') {
-    const vg = ctx.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.28, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72);
-    vg.addColorStop(0, 'rgba(0,0,0,0)');
-    vg.addColorStop(1, `rgba(180, 14, 34, ${(0.22 + 0.16 * G.lowHpPulse).toFixed(3)})`);
-    ctx.fillStyle = vg; ctx.fillRect(0, 0, cw, ch);
+    ctx.strokeStyle = `rgba(180, 14, 34, ${(0.22 + 0.16 * G.lowHpPulse).toFixed(3)})`;
+    ctx.lineWidth = Math.min(cw, ch) * 0.09;
+    ctx.strokeRect(0, 0, cw, ch);
   }
   if (G.fallCutscene) drawFallCutscene(G.fallCutscene);
 }
@@ -1786,15 +1822,17 @@ function drawFallCutscene(fc) {
 }
 
 let lastScoreVal = -1, lastScoreStr = '⭐ 0', lastCbCnt = -1, lastCbMult = -1, lastCbStr = '';
-let lastFlashStr = '0';
+let lastFlashStr = '0', dynZoomMult = 1;
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const sh = G.shake, ox = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0, oy = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0;
   if (G.fp.active && G.state !== 'title' && G.M) { renderFirstPerson(ox, oy); drawAnomalyPostFx(0, 0, zoom, false, true); drawOverlay(); }
   else {
     drawBackground(); if (!G.M) return;
+    const targetZm = (G.player && ((G.player.z || 0) > 6 || G.player.onUpper)) ? 0.86 : 1;
+    dynZoomMult += (targetZm - dynZoomMult) * 0.08;
     const drone = G.fx && G.fx.drone.active && G.state !== 'title', mirror = G.fx && G.fx.mirrorT > 0 && !drone && G.state !== 'title';
-    const dc = drone ? droneCam() : null, camX = (dc ? dc.cx : G.cam.x) + ox, camY = (dc ? dc.cy : G.cam.y) + oy, curZoom = dc ? dc.z : zoom, kk = dpr * curZoom;
+    const dc = drone ? droneCam() : null, camX = (dc ? dc.cx : G.cam.x) + ox, camY = (dc ? dc.cy : G.cam.y) + oy, curZoom = dc ? dc.z : zoom * dynZoomMult, kk = dpr * curZoom;
     viewL = camX - cw / (2 * curZoom); viewR = camX + cw / (2 * curZoom); viewT = camY - ch / (2 * curZoom); viewB = camY + ch / (2 * curZoom);
     ctx.setTransform(mirror ? -kk : kk, 0, 0, kk, (dpr * cw) / 2 + (mirror ? camX : -camX) * kk, (dpr * ch) / 2 - camY * kk);
     drawWorld(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawAnomalyPostFx(camX, camY, curZoom, mirror, false); drawOverlay();

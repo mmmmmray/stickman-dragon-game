@@ -291,6 +291,12 @@ function isSolidTile(M, tx, ty, allowBridgeGap) {
 const walkable = (M, x, y, allowBridgeGap) => isSolidTile(M, Math.floor((x - MARGIN) / T), Math.floor((y - MARGIN) / T), allowBridgeGap);
 const CIRC = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
 function circleWalkable(M, x, y, r, allowBridgeGap) {
+  if (M && M.outerIslands) {
+    for (let i = 0; i < M.outerIslands.length; i++) {
+      const is = M.outerIslands[i];
+      if ((x - is.x) ** 2 + (y - is.y) ** 2 <= (is.r - r * 0.35) ** 2) return true;
+    }
+  }
   if (!walkable(M, x, y, allowBridgeGap)) return false;
   for (let i = 0; i < 8; i++) if (!walkable(M, x + CIRC[i][0] * r, y + CIRC[i][1] * r, allowBridgeGap)) return false;
   return true;
@@ -2274,7 +2280,8 @@ function updateHUD(force) {
     db.classList.toggle('cd', dReady === 0);
     const dRem = dArr.filter((c) => c > 0);
     const dProg = dRem.length ? clamp(1 - Math.min(...dRem) / JUMP_CD, 0, 1) : 1;
-    db.style.setProperty('--p', dProg.toFixed(3));
+    const dq = String(Math.round(dProg * 50) / 50);
+    if (db._p !== dq) { db._p = dq; db.style.setProperty('--p', dq); }
   }
   setTxt($('dashcnt'), String(dReady));
   if ($('potionbtn')) $('potionbtn').classList.toggle('empty', P.potions <= 0); setTxt($('potioncnt'), String(P.potions));
@@ -2318,7 +2325,8 @@ function updateHUD(force) {
       jb.classList.toggle('empty', readyCnt === 0);
       const jRem = P.jumpCd.filter((c) => c > 0);
       const jProg = jRem.length ? clamp(1 - Math.min(...jRem) / JUMP_CD, 0, 1) : 1;
-      jb.style.setProperty('--p', jProg.toFixed(3));
+      const jq = String(Math.round(jProg * 50) / 50);
+      if (jb._p !== jq) { jb._p = jq; jb.style.setProperty('--p', jq); }
     }
     setTxt($('jumpcnt'), String(readyCnt));
   }
@@ -2487,6 +2495,7 @@ function update(dt) {
   updateDarkSide(dt);
   if (typeof updateJumpQuest === 'function') updateJumpQuest(dt);
   if (typeof updateBossArena === 'function') updateBossArena(dt);
+  if (typeof updateSkyTerrain === 'function') updateSkyTerrain(dt);
   updateArchitect(dt);
   updateChaos(dt);
   if (typeof updateEmotionalMoments === 'function') updateEmotionalMoments(dt);

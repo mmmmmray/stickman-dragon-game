@@ -404,3 +404,66 @@ function updateBossArena(dt) {
   }
 }
 
+
+// ============================================================ OUTER FLOATING ISLANDS + TRANSLUCENT UPPER PLATFORMS
+function initSkyTerrain(M) {
+  if (!M) return;
+  const cx = M.W * 0.5, cy = M.H * 0.5;
+  M.outerIslands = [
+    { x: MARGIN - 96,       y: cy - 70,           r: 58, col: '#5b3a4a', item: 'potion',    taken: false },
+    { x: M.W - MARGIN + 96, y: cy + 50,           r: 58, col: '#3a4f5b', item: 'bomb',      taken: false },
+    { x: cx - 120,          y: M.H - MARGIN + 92, r: 56, col: '#5b4a3a', item: 'shield',    taken: false },
+    { x: cx + 140,          y: M.H - MARGIN + 92, r: 56, col: '#483a5b', item: 'lightning', taken: false },
+    { x: M.W - MARGIN + 88, y: MARGIN - 78,       r: 54, col: '#3a5b4a', item: 'potion',    taken: false },
+  ];
+  M.upperPlats = [
+    { x: cx - 150, y: cy - 110, r: 74, z: 48, item: 'potion',    taken: false },
+    { x: cx + 150, y: cy - 110, r: 74, z: 48, item: 'shield',    taken: false },
+    { x: cx - 140, y: cy + 115, r: 72, z: 48, item: 'lightning', taken: false },
+    { x: cx + 140, y: cy + 115, r: 72, z: 48, item: 'bomb',      taken: false },
+  ];
+  const u1 = nearestNode(M, cx - 150, cy - 110), u2 = nearestNode(M, cx + 140, cy + 115);
+  M.updrafts = [
+    { x: nodeX(M, u1), y: nodeY(M, u1), r: 24, cd: 0 },
+    { x: nodeX(M, u2), y: nodeY(M, u2), r: 24, cd: 0 },
+  ];
+}
+function updateSkyTerrain(dt) {
+  const M = G.M, P = G.player; if (!M || !P || P.dead || G.state !== 'playing') return;
+  if (!M.outerIslands) initSkyTerrain(M);
+  if (G.darkSide && G.darkSide.active) return;
+  for (const is of M.outerIslands) {
+    if (!is.taken && hyp(P.x - is.x, P.y - is.y) < 30 && (P.z || 0) < 22) {
+      is.taken = true;
+      giveItem(is.item);
+      G.score += 250;
+      addText(is.x, is.y - 34, '🏝️ ISLAND LOOT! +250', '#ffe066', 16);
+    }
+  }
+  for (const u of (M.updrafts || [])) {
+    if (u.cd > 0) { u.cd = Math.max(0, u.cd - dt); continue; }
+    if ((P.z || 0) < 12 && hyp(P.x - u.x, P.y - u.y) < u.r) {
+      u.cd = 1.6;
+      P.z = 14; P.vz = 435;
+      sfx('jump');
+      addRing(u.x, u.y, 6, 54, 0.35, '125,245,255');
+      addText(P.x, P.y - 34, '🌪️ UPDRAFT LAUNCH!', '#7cf4ff', 15);
+    }
+  }
+  let onUp = null;
+  for (const up of (M.upperPlats || [])) {
+    if (hyp(P.x - up.x, P.y - up.y) <= up.r) {
+      if ((P.z || 0) >= up.z - 8 && (P.vz || 0) <= 0) {
+        onUp = up;
+        P.z = up.z; P.vz = 0; P.airJumps = 0;
+      }
+      if (onUp && !up.taken && hyp(P.x - up.x, P.y - up.y) < 30) {
+        up.taken = true;
+        giveItem(up.item);
+        G.score += 300;
+        addText(up.x, up.y - 54, '☁️ SKY-PLATFORM LOOT! +300', '#9cf4ff', 16);
+      }
+    }
+  }
+  P.onUpper = !!onUp;
+}

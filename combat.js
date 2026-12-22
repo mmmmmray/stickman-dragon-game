@@ -586,6 +586,13 @@ function damageSeg(sg, amt, o) {
       }
     }
   }
+  // High-ground aerial bonus (+10% per sky layer) + Relic Set-Bonus Synergies
+  if (G.player && (G.player.skyLayer || 0) > 0) amt *= (1 + G.player.skyLayer * 0.10);
+  if (G.stats) {
+    if (G.stats.slowPct > 0 && G.stats.chainLightning > 0) amt *= 1.25; // Shatterstorm
+    if (G.stats.burnDps > 0 && G.stats.explosiveRadius > 0) amt *= 1.25; // Inferno Core
+    if (G.stats.homing > 0 && G.stats.multishot >= 3) amt *= 1.20; // Swarm Lock
+  }
   const dealt = Math.min(sg.hp, amt); sg.hp -= amt; if (!o.quiet) sg.flash = 0.11; G.dmgDealt += dealt;
   if (G.stats.lifestealPct > 0 && !o.noSteal) healPlayer(dealt * G.stats.lifestealPct);
   if (!o.quiet) addText(sg.x + rnd(-6, 6), sg.y - 8 - (sg.z || 0) * 0.5, (o.label ? o.label + ' ' : '') + fmtNum(Math.max(1, amt)) + (o.crit ? '!' : ''), o.crit ? '#ffe033' : (o.col || '#fff'), o.crit ? 19 : 13);
@@ -595,6 +602,16 @@ function killSeg(sg) {
   if (!sg.alive) return; sg.alive = false; sg.hp = 0;
   const D = G.dragon, isH = sg.i === D.leader; D.aliveCount--; G.kills++; G.segDropCounter++;
   trackBounty('kills', 1);
+  // Boss Part-Break Rewards: every 10th broken segment severs a milestone part & drops a bonus pickup!
+  if (G.kills > 0 && G.kills % 10 === 0 && D.aliveCount > 0) {
+    const parts = ['WING CLAW', 'HORN CREST', 'TAIL SPIKE', 'HEART SCALE'];
+    const part = parts[(Math.floor(G.kills / 10) - 1) % parts.length];
+    D.slowT = Math.max(D.slowT || 0, 2.5);
+    G.score += 350;
+    spawnPickup(sg.x, sg.y, TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
+    banner(`💥 PART BREAK — ${part} SHATTERED! (+350 · DRAGON SLOWED)`, 2.2);
+    addRing(sg.x, sg.y, 10, 110, 0.45, '255,220,90');
+  }
   // Discovery #4: Shattering the exact Heart Segment in First-Person awards a 0.01% Journal Page!
   if (G.fp && G.fp.active && sg.i === Math.floor((D.segCount || SEGMENTS) / 2)) {
     awardFieldJournal('FIRST-PERSON HEART SHATTER', sg.x, sg.y);
@@ -1056,7 +1073,9 @@ function updatePlayer(dt) {
     const chainRof = 1 + (P.adrenalineChain || 0) * 0.04;
     const velRof = syn.vel_barrage && P.moving ? 1.3 : 1;
     const frMult = (P.adrenalineT > 0 ? 1.3 : 1) * (P.furyT > 0 ? 1.55 : 1) * (fx && fx.riderT > 0 ? 1.6 : 1) * (rk.rof || rk.flow) * (asc && asc.chronoStrike && G.combo && G.combo.count >= 15 ? 1.5 : 1) * chainRof * velRof;
-    if ((P.fireCd -= dt) <= 0 && hasTarget) { fireVolley(ang); P.fireCd = 1 / (st.fireRate * frMult); } else if (P.fireCd < -0.2) P.fireCd = 0;
+    const inDark = !!(G.darkSide && G.darkSide.active);
+    const canShoot = (G.shootEnabled !== false) || inDark;
+    if ((P.fireCd -= dt) <= 0 && hasTarget && canShoot) { fireVolley(ang); P.fireCd = 1 / (st.fireRate * frMult); } else if (P.fireCd < -0.2) P.fireCd = 0;
   }
   P.orbA += dt * 4.5;
   const D = G.dragon;

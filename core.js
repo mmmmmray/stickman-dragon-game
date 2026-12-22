@@ -465,13 +465,85 @@ function applyCharStats(P, charId) {
   }
   sanitizeStats(st); P.hp = Math.min(P.hp, st.maxHp);
 }
+function drawCharPortrait(cv, ch) {
+  const c = cv.getContext('2d');
+  if (!c) return;
+  const w = cv.width, h = cv.height, cx = w * 0.5, sy = h - 7;
+  const pal = (ch && ch.pal) || CHARACTERS.ronin.pal;
+  c.clearRect(0, 0, w, h);
+  // Subtle hero-tinted radial backdrop
+  const g = c.createRadialGradient(cx, sy - 20, 4, cx, sy - 20, 24);
+  g.addColorStop(0, (ch.tint || pal.glow) + '44');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(cx, sy - 20, 24, 0, TAU); c.fill();
+  // Wings for Solar Valkyrie
+  if (pal.hat === 'wings') {
+    c.fillStyle = 'rgba(255,212,72,0.85)';
+    c.beginPath();
+    c.moveTo(cx - 4, sy - 20); c.lineTo(cx - 21, sy - 31); c.lineTo(cx - 15, sy - 11); c.closePath();
+    c.moveTo(cx + 4, sy - 20); c.lineTo(cx + 21, sy - 31); c.lineTo(cx + 15, sy - 11); c.closePath();
+    c.fill();
+  }
+  // Flowing cape
+  c.fillStyle = pal.trim;
+  c.beginPath();
+  c.moveTo(cx - 7, sy - 22); c.lineTo(cx - 14, sy - 4); c.lineTo(cx + 11, sy - 4); c.lineTo(cx + 7, sy - 22); c.closePath(); c.fill();
+  // Legs
+  c.strokeStyle = pal.body; c.lineWidth = 3.6; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(cx - 3.5, sy - 8); c.lineTo(cx - 5, sy - 1); c.moveTo(cx + 3.5, sy - 8); c.lineTo(cx + 5, sy - 1); c.stroke();
+  // Armored torso + glowing core
+  c.fillStyle = pal.body; c.strokeStyle = pal.trim; c.lineWidth = 1.6;
+  c.beginPath(); c.roundRect(cx - 9, sy - 24, 18, 17, 5); c.fill(); c.stroke();
+  c.fillStyle = pal.glow; c.beginPath(); c.arc(cx, sy - 16, 3.1, 0, TAU); c.fill();
+  // Head
+  c.fillStyle = pal.body; c.strokeStyle = pal.trim; c.lineWidth = 1.5;
+  c.beginPath(); c.arc(cx, sy - 30, 8.5, 0, TAU); c.fill(); c.stroke();
+  // Hero-specific headwear
+  if (pal.hat === 'kasa') {
+    c.fillStyle = '#c89b54'; c.strokeStyle = '#6b3e14'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(cx - 16, sy - 33); c.lineTo(cx, sy - 43); c.lineTo(cx + 16, sy - 33); c.closePath(); c.fill(); c.stroke();
+  } else if (pal.hat === 'visor') {
+    c.fillStyle = pal.glow; c.fillRect(cx - 6, sy - 32.5, 12, 3.2);
+  } else if (pal.hat === 'horns' || pal.hat === 'dragon') {
+    c.fillStyle = pal.glow; c.strokeStyle = '#5a1a00'; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(cx - 6, sy - 35); c.lineTo(cx - 12, sy - 45); c.lineTo(cx - 2, sy - 37); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(cx + 6, sy - 35); c.lineTo(cx + 12, sy - 45); c.lineTo(cx + 2, sy - 37); c.closePath(); c.fill(); c.stroke();
+  } else if (pal.hat === 'tricorn') {
+    c.fillStyle = '#3b2416'; c.strokeStyle = '#f4c553'; c.lineWidth = 1.4;
+    c.beginPath(); c.moveTo(cx - 13, sy - 35); c.lineTo(cx, sy - 44); c.lineTo(cx + 13, sy - 35); c.closePath(); c.fill(); c.stroke();
+  } else if (pal.hat === 'hood') {
+    c.fillStyle = pal.trim; c.beginPath(); c.moveTo(cx - 10, sy - 27); c.lineTo(cx, sy - 42); c.lineTo(cx + 10, sy - 27); c.closePath(); c.fill();
+  } else if (pal.hat === 'goggles') {
+    c.fillStyle = pal.glow; c.strokeStyle = '#14532d'; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(cx - 3.6, sy - 31, 3.1, 0, TAU); c.arc(cx + 3.6, sy - 31, 3.1, 0, TAU); c.fill(); c.stroke();
+  } else if (pal.hat === 'halo') {
+    c.strokeStyle = '#e9d5ff'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(cx, sy - 41, 9, 3, 0, 0, TAU); c.stroke();
+  }
+  // Glowing eyes (when not covered by visor/goggles)
+  if (pal.hat !== 'visor' && pal.hat !== 'goggles') {
+    c.fillStyle = pal.glow;
+    c.beginPath(); c.arc(cx - 3.2, sy - 30, 1.9, 0, TAU); c.arc(cx + 3.2, sy - 30, 1.9, 0, TAU); c.fill();
+  }
+}
 function renderCharGrid() {
   const grid = $('chargrid'); if (!grid) return; grid.innerHTML = '';
   for (const id of CHAR_IDS) {
     const ch = CHARACTERS[id], ok = isCharUnlocked(id), btn = document.createElement('button');
     btn.className = 'charcard' + (HISTORY.activeChar === id ? ' active' : '') + (ok ? '' : ' locked'); btn.disabled = !ok;
     const lockTxt = ch.reqLore ? '9 Journal Arcs / L90' : ('Beat Lvl ' + ch.reqLvl);
-    btn.innerHTML = `<span class="ce">${ok ? ch.emoji : '🔒'}</span><span class="cn">${ch.name}</span><span class="cd">${ok ? ch.desc : lockTxt}</span>`;
+    if (ok) {
+      const cv = document.createElement('canvas');
+      cv.width = 52; cv.height = 54; cv.className = 'ce-art';
+      cv.style.cssText = 'display:block;margin:0 auto 2px;width:46px;height:48px;';
+      drawCharPortrait(cv, ch);
+      btn.appendChild(cv);
+      const cn = document.createElement('span'); cn.className = 'cn'; cn.textContent = ch.name;
+      const cd = document.createElement('span'); cd.className = 'cd'; cd.textContent = ch.desc;
+      btn.appendChild(cn); btn.appendChild(cd);
+    } else {
+      btn.innerHTML = `<span class="ce">🔒</span><span class="cn">${ch.name}</span><span class="cd">${lockTxt}</span>`;
+    }
     btn.addEventListener('click', () => selectCharacter(id)); grid.appendChild(btn);
   }
 }
@@ -728,7 +800,7 @@ function openChest(ch) {
   burst(ch.x, ch.y, 18, 36, ['#ffd23a', '#fff6b8', '#ff9d1c', '#b3742d'], 240, 0.95, 3.6, 320, true);
   addText(ch.x, ch.y, G.gambleStreak > 0 ? '🎲 2× CHEST!' : '🧰 OPENED!', '#ffe46b', 18); addRing(ch.x, ch.y, 8, 82, 0.45, '255,224,100'); shake(4.5); sfx('chest');
   if (G.opened % 3 === 0) spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0]);
-  tryPetDiscovery('trembling_chest', 0.45);
+  tryPetDiscovery('trembling_chest', G.opened >= 2 ? 1.0 : 0.65);
 }
 function crackVault(ch, smashed) {
   const i = G.chests.indexOf(ch); if (i < 0) return false;
@@ -743,6 +815,7 @@ function crackVault(ch, smashed) {
   addText(ch.x, ch.y, smashed ? `🦖 ${kc.name.toUpperCase()} VAULT SMASHED! MYTHIC 2×` : `👑 ${kc.name.toUpperCase()} VAULT! MYTHIC 2× RELIC`, smashed ? '#ffe066' : kc.col, 19);
   addRing(ch.x, ch.y, 10, smashed ? 118 : 110, 0.52, ch.keyColor === 'ruby' ? '255,70,95' : ch.keyColor === 'cobalt' ? '60,185,255' : '66,245,132');
   shake(smashed ? 9 : 7); sfx('unlock');
+  tryPetDiscovery('trembling_chest', G.opened >= 2 ? 1.0 : 0.75);
   spawnPickup(ch.x, ch.y, Math.random() < 0.55 ? 'potion' : TACTICAL_IDS[(Math.random() * TACTICAL_IDS.length) | 0], true);
   if (smashed) {
     G.keylessVaults = (G.keylessVaults || 0) + 1;
@@ -2347,6 +2420,12 @@ function saveSettingsFromUI() {
 }
 function togglePause() { if (G.state === 'playing') { G.state = 'paused'; showScreen('pause'); } else if (G.state === 'paused') { G.state = 'playing'; showScreen(null); } }
 function toggleMute() { muted = !muted; $('mutebtn').textContent = muted ? '🔇' : '🔊'; }
+function toggleShoot() {
+  G.shootEnabled = G.shootEnabled === false;
+  const b = $('shootbtn');
+  if (b) { b.textContent = G.shootEnabled ? '🔫' : '🚫'; b.style.opacity = G.shootEnabled ? '1' : '0.6'; }
+  addText(G.player ? G.player.x : 0, (G.player ? G.player.y : 0) - 34, G.shootEnabled ? '🔫 SHOOTING ON' : '🚫 SHOOTING OFF', G.shootEnabled ? '#72ffaa' : '#ff9aa8', 15);
+}
 function setDifficulty(d) {
   G.difficulty = d === 'hard' ? 'hard' : 'normal';
   if ($('diff-normal')) $('diff-normal').classList.toggle('active', G.difficulty === 'normal');
@@ -2574,7 +2653,7 @@ function bindInput() {
     ['winWorkshopBtn', () => openWorkshopModal('victory')], ['overWorkshopBtn', () => openWorkshopModal('gameover')],
     ['wsCloseBtn', closeWorkshopModal], ['altarAcceptBtn', acceptCursedPact], ['altarLeaveBtn', leaveAltar],
     ['win-card-btn', downloadRunCard], ['over-card-btn', downloadRunCard],
-    ['resumebtn', togglePause], ['pausebtn', togglePause], ['mutebtn', toggleMute], ['settingsbtn', openSettings],
+    ['resumebtn', togglePause], ['pausebtn', togglePause], ['mutebtn', toggleMute], ['shootbtn', toggleShoot], ['settingsbtn', openSettings],
     ['saveSettingsBtn', saveSettingsFromUI], ['diff-normal', () => setDifficulty('normal')], ['diff-hard', () => setDifficulty('hard')],
     ['wizLeaveBtn', leaveWizardIsland], ['jCloseBtn', closeJournalModal],
     ['puzzleArchitectBtn', startArchitectBoss], ['codexArchitectBtn', startArchitectBoss],

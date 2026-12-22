@@ -234,5 +234,80 @@ function updateEmotionalMoments(dt) {
       sfx('pickup');
     }
   }
+  updateDragonPacing(dt);
+  updatePetUltimate(dt);
 }
+
+// Pet Synergy Ultimate: at S/SS combo (20+ hits), pet unleashes a stagger dive on the dragon!
+function updatePetUltimate(dt) {
+  const pet = G.pet, P = G.player, D = G.dragon;
+  if (!pet || !pet.discovered || !P || P.dead || G.state !== 'playing') return;
+  if ((pet.ultCd || 0) > 0) { pet.ultCd = Math.max(0, pet.ultCd - dt); return; }
+  if (G.combo && G.combo.count >= 20 && D && D.aliveCount > 0) {
+    pet.ultCd = 16;
+    const head = D.segs[D.leader] || D.segs[0];
+    if (!head) return;
+    const dmg = Math.round((G.stats ? G.stats.damage : 12) * (10 + (pet.upgrades ? pet.upgrades.length : 0) * 1.5));
+    damageSeg(head, dmg, { label: '💖PET ULT', col: '#ff8ab8', crit: true });
+    D.slowT = Math.max(D.slowT || 0, 3.0);
+    addRing(head.x, head.y, 12, 130, 0.5, '255,140,200');
+    burst(head.x, head.y, 16, 30, ['#ff8ab8', '#ffe878', pet.col || '#fff'], 220, 0.8, 3.4, 200, true);
+    banner(`💖 ${pet.emoji} ${pet.name.toUpperCase()} ULTIMATE! (${fmtNum(dmg)} DMG + STAGGER!)`, 2.4);
+    sfx('unlock'); shake(7);
+  }
+}
+
+const DRAGON_WEAKNESS = {
+  celestial: 'Weak to ⚡ High Ground',
+  mecha: 'Weak to 💣 Magma',
+  jade: 'Weak to ❄️ Frost',
+  ruby: 'Weak to ⚡ Plunge Slam',
+  frostfire: 'Weak to 💥 Barrels',
+};
+
+// Curated escalating pacing for special dragons entering the arena
+function updateDragonPacing(dt) {
+  const P = G.player;
+  if (!P || P.dead || G.state !== 'playing' || (G.darkSide && G.darkSide.active)) return;
+  const pace = G.dragonPacing || (G.dragonPacing = {
+    lvl: G.level,
+    timer: Math.max(18, 28 - (G.level - 1) * 1.5),
+    warnT: 0,
+    pendingId: null,
+    idx: (Math.max(1, G.level) - 1) % ITEM_SPAWN_DRAGONS.length,
+  });
+  if (pace.lvl !== G.level) {
+    pace.lvl = G.level;
+    pace.timer = Math.max(18, 28 - (G.level - 1) * 1.5);
+    pace.warnT = 0;
+    pace.pendingId = null;
+  }
+  const activeSpecials = (G.chaosBosses || []).filter((b) => b.dragonStyle && !b.isFinalBoss).length;
+  if (pace.pendingId) {
+    pace.warnT -= dt;
+    if (pace.warnT <= 0) {
+      const id = pace.pendingId;
+      pace.pendingId = null;
+      const ang = Math.random() * TAU;
+      spawnSpecialDragon(id, P.x + Math.cos(ang) * 230, P.y + Math.sin(ang) * 230);
+      pace.timer = Math.max(22, 34 - (G.level - 1) * 1.8);
+    }
+    return;
+  }
+  if (activeSpecials >= 2) return;
+  pace.timer -= dt;
+  if (pace.timer <= 0) {
+    const id = ITEM_SPAWN_DRAGONS[pace.idx % ITEM_SPAWN_DRAGONS.length];
+    pace.idx++;
+    const def = SPECIAL_DRAGONS[id];
+    pace.pendingId = id;
+    pace.warnT = 2.5;
+    if (def) {
+      const wk = DRAGON_WEAKNESS[id] ? ` (${DRAGON_WEAKNESS[id]})` : '';
+      banner(`⚠️ INCOMING DRAGON: ${def.emoji} ${def.name.toUpperCase()}${wk}!`, 2.4);
+      sfx('roar');
+    }
+  }
+}
+
 

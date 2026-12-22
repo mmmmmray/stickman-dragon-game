@@ -428,35 +428,92 @@ function initSkyTerrain(M) {
     { x: cx + 140,          y: M.H - MARGIN + 92, r: 56, col: '#483a5b', item: 'lightning', taken: false },
     { x: M.W - MARGIN + 88, y: MARGIN - 78,       r: 54, col: '#3a5b4a', item: 'potion',    taken: false },
   ];
-  // 10 ascending 3D sky layers (L1..L10) spiraling above the maze, each jumpable from the previous layer!
+  // 10 ascending 3D sky layers (L1..L10) spiraling tightly above the maze, each with a unique non-oval shape!
   const itemPool = ['potion', 'shield', 'lightning', 'bomb', 'potion', 'shield', 'lightning', 'bomb', 'potion', 'shield'];
+  const shapes = ['tile', 'tile', 'oct', 'oct', 'hex', 'hex', 'diamond', 'diamond', 'island', 'crown'];
   M.upperPlats = [];
   for (let i = 0; i < 10; i++) {
     const layer = i + 1;
-    const ang = i * 0.72 - 0.6;
-    const rad = 125 + (i % 3) * 38;
+    const ang = i * 0.68 - 0.5;
+    const rad = 105 + (i % 2) * 32;
     const th = SKY_LAYER_THEMES[i];
     M.upperPlats.push({
       layer, name: th.name, top: th.top, side: th.side, rim: th.rim,
+      shape: shapes[i],
       x: cx + Math.cos(ang) * rad,
       y: cy + Math.sin(ang) * (rad * 0.78),
-      r: Math.max(54, 76 - i * 2),
-      z: layer * 48,
+      r: Math.max(58, 80 - i * 2),
+      z: layer * 42,
       item: itemPool[i],
       taken: false,
     });
   }
   const u1 = nearestNode(M, M.upperPlats[0].x, M.upperPlats[0].y);
-  const u2 = nearestNode(M, M.upperPlats[2].x, M.upperPlats[2].y);
+  const u2 = nearestNode(M, M.upperPlats[1].x, M.upperPlats[1].y);
+  const u3 = nearestNode(M, M.upperPlats[3].x, M.upperPlats[3].y);
   M.updrafts = [
-    { x: nodeX(M, u1), y: nodeY(M, u1), r: 26, cd: 0 },
-    { x: nodeX(M, u2), y: nodeY(M, u2), r: 26, cd: 0 },
+    { x: nodeX(M, u1), y: nodeY(M, u1), r: 30, cd: 0, label: 'L1' },
+    { x: nodeX(M, u2), y: nodeY(M, u2), r: 30, cd: 0, label: 'L2' },
+    { x: nodeX(M, u3), y: nodeY(M, u3), r: 28, cd: 0, label: 'L4' },
   ];
+  // Destructible Explosive Magma Barrels on maze nodes
+  M.barrels = [];
+  for (let k = 0; k < 4; k++) {
+    const id = Math.floor(((k + 0.5) / 4) * M.N) % Math.max(1, M.N);
+    M.barrels.push({ x: nodeX(M, id), y: nodeY(M, id), r: 18, exploded: false });
+  }
+}
+function detonateBarrel(b) {
+  if (!b || b.exploded) return;
+  b.exploded = true;
+  burst(b.x, b.y, 16, 42, ['#ff4500', '#ffaa00', '#fff08a', '#ff2200'], 270, 0.9, 4.2, 260, true);
+  addRing(b.x, b.y, 10, 145, 0.45, '255,120,30');
+  addText(b.x, b.y - 32, '💥 MAGMA BARREL BLAST!', '#ffaa38', 18);
+  shake(9); sfx('bomb');
+  const dmg = Math.round((G.stats ? G.stats.damage : 12) * 8);
+  if (G.dragon) {
+    for (const s of G.dragon.segs) if (s.alive && hyp(s.x - b.x, s.y - b.y) < 155) damageSeg(s, dmg, { label: '💥', col: '#ff8a28' });
+  }
+  if (G.chaosBosses) {
+    for (const cb of G.chaosBosses) if (hyp(cb.x - b.x, cb.y - b.y) < 155) cb.hp -= dmg;
+  }
+  if (G.fireballs) {
+    G.fireballs = G.fireballs.filter((f) => f.friendly || hyp(f.x - b.x, f.y - b.y) >= 165);
+  }
 }
 function updateSkyTerrain(dt) {
   const M = G.M, P = G.player; if (!M || !P || P.dead || G.state !== 'playing') return;
   if (!M.outerIslands) initSkyTerrain(M);
   if (G.darkSide && G.darkSide.active) return;
+  // Track peak fall height for Sky Plunge Slam
+  if ((P.z || 0) > 12) P.maxFallZ = Math.max(P.maxFallZ || 0, P.z || 0);
+  if ((P.z || 0) <= 2 && (P.maxFallZ || 0) >= 130) {
+    const h = P.maxFallZ;
+    P.maxFallZ = 0;
+    const dmg = Math.round((G.stats ? G.stats.damage : 12) * (2.6 + h / 85));
+    addRing(P.x, P.y, 12, 150, 0.48, '125,245,255');
+    burst(P.x, P.y, 12, 34, ['#7cf4ff', '#ffe066', '#ffffff'], 240, 0.75, 3.6, 220, true);
+    addText(P.x, P.y - 42, `⚡ SKY PLUNGE SLAM! (${fmtNum(dmg)})`, '#7cf4ff', 18);
+    shake(8); sfx('bomb');
+    if (G.dragon) {
+      let hitAny = false;
+      for (const s of G.dragon.segs) if (s.alive && hyp(s.x - P.x, s.y - P.y) < 165) { damageSeg(s, dmg, { label: '⚡PLUNGE', col: '#7cf4ff' }); hitAny = true; }
+      if (hitAny) G.dragon.slowT = Math.max(G.dragon.slowT || 0, 2.2);
+    }
+    if (G.chaosBosses) {
+      for (const cb of G.chaosBosses) if (hyp(cb.x - P.x, cb.y - P.y) < 165) cb.hp -= dmg;
+    }
+  } else if ((P.z || 0) <= 2) {
+    P.maxFallZ = 0;
+  }
+  // Destructible Magma Barrels (detonate on dash or bullet hit)
+  for (const b of (M.barrels || [])) {
+    if (b.exploded) continue;
+    if ((P.dashT || 0) > 0 && hyp(P.x - b.x, P.y - b.y) < b.r + 18) { detonateBarrel(b); continue; }
+    if (G.bullets) {
+      for (const bl of G.bullets) if (hyp(bl.x - b.x, bl.y - b.y) < b.r + 8) { detonateBarrel(b); break; }
+    }
+  }
   for (const is of M.outerIslands) {
     if (!is.taken && hyp(P.x - is.x, P.y - is.y) < 30 && (P.z || 0) < 22) {
       is.taken = true;
@@ -480,8 +537,8 @@ function updateSkyTerrain(dt) {
   const plats = M.upperPlats || [];
   for (let i = plats.length - 1; i >= 0; i--) {
     const up = plats[i];
-    if (hyp(P.x - up.x, P.y - up.y) <= up.r) {
-      if ((P.z || 0) >= up.z - 10 && (P.vz || 0) <= 0) {
+    if (hyp(P.x - up.x, P.y - up.y) <= up.r + 10) {
+      if ((P.z || 0) >= up.z - 22 && (P.vz || 0) <= 0) {
         onUp = up;
         P.z = up.z; P.vz = 0; P.airJumps = 0;
         if (P.skyLayer !== up.layer) {

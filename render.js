@@ -906,7 +906,21 @@ function drawGhostRival() {
 function drawWorld() {
   const R = G.R, D = G.dragon, P = G.player; segBarsDrawn = 0; segFlashDrawn = 0;
   const mx0 = clamp(viewL + PADX - 4, 0, R.w), my0 = clamp(viewT + PADY - 4, 0, R.h), mx1 = clamp(viewR + PADX + 4, 0, R.w), my1 = clamp(viewB + PADY + 4, 0, R.h);
-  if (mx1 - mx0 > 1 && my1 - my0 > 1) ctx.drawImage(R.canvas, mx0 * MAP_K, my0 * MAP_K, (mx1 - mx0) * MAP_K, (my1 - my0) * MAP_K, mx0 - PADX, my0 - PADY, mx1 - mx0, my1 - my0);
+  const inDark = G.darkSide && G.darkSide.active;
+  let floorCv = R.canvas;
+  if (inDark) {
+    if (!R.darkCanvas || R.darkCanvas.width !== R.canvas.width || R.darkCanvas.height !== R.canvas.height) {
+      const dc = document.createElement('canvas'); dc.width = R.canvas.width; dc.height = R.canvas.height;
+      const dg = dc.getContext('2d');
+      dg.drawImage(R.canvas, 0, 0);
+      dg.globalCompositeOperation = 'source-atop';
+      dg.fillStyle = 'rgba(4,4,8,0.88)';
+      dg.fillRect(0, 0, dc.width, dc.height);
+      R.darkCanvas = dc;
+    }
+    floorCv = R.darkCanvas;
+  }
+  if (mx1 - mx0 > 1 && my1 - my0 > 1) ctx.drawImage(floorCv, mx0 * MAP_K, my0 * MAP_K, (mx1 - mx0) * MAP_K, (my1 - my0) * MAP_K, mx0 - PADX, my0 - PADY, mx1 - mx0, my1 - my0);
   drawSecretIsland(G.M); drawBridges(G.M); drawMagmaFlood(G.M); drawBraziers(G.M); drawHazards(); drawDiveTelegraph(D); drawPortals(); drawAltar(); drawPickups(); drawJournalDrops(); drawShrines(); drawRiderBreath(); drawMirrorArmy(); drawMiniWyrm(); drawGhostRival();
   for (const r of G.rings) {
     const sx = r.x + SKX * r.y, sy = SKY * r.y; if (!inView(sx, sy, r.max + 10)) continue;
@@ -1044,15 +1058,76 @@ function drawWorld() {
       ctx.font = '900 20px system-ui,sans-serif'; ctx.fillStyle = '#fff';
       ctx.fillText(f.emoji, sx, sy + 7);
     }
-    // Roaming Shadow Animals (Oregon-Trail hunting targets)
+    // Roaming Shadow Animals (custom animated procedural art)
     for (const a of ds.animals) {
       const sx = a.x + SKX * a.y, sy = SKY * a.y;
-      ctx.fillStyle = 'rgba(255,180,90,0.22)';
-      ctx.beginPath(); ctx.arc(sx, sy, 20, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#ffbe66'; ctx.lineWidth = 1.8; ctx.stroke();
-      ctx.font = '900 22px system-ui,sans-serif'; ctx.fillStyle = '#fff';
-      ctx.fillText(a.emoji, sx, sy + 7);
-      if (a.hp < a.maxHp) hpBar(sx, sy - 22, 34, a.hp / a.maxHp, '#ffbe66');
+      const dir = (a.vx || 0) >= 0 ? 1 : -1;
+      const stride = Math.sin(ds.t * (a.emoji === '🐇' ? 14 : 10) + a.x * 0.05);
+      const bob = a.emoji === '🐇' ? Math.abs(stride) * 7 : Math.abs(stride) * 2.5;
+      ctx.save();
+      // Ground shadow + subtle glowing hunt aura
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ell(sx, sy + 10, 16, 7); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,190,102,0.42)'; ctx.lineWidth = 1.4;
+      ell(sx, sy + 9, 19, 9); ctx.stroke();
+
+      ctx.translate(sx, sy - bob);
+      ctx.scale(dir, 1);
+
+      if (a.emoji === '🦌') {
+        // Shadow Stag: sleek indigo body, striding legs, glowing cyan-gold antlers
+        ctx.strokeStyle = '#3b2454'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-7, 4); ctx.lineTo(-9 - stride * 4, 12);
+        ctx.moveTo(6, 4);  ctx.lineTo(8 + stride * 4, 12);
+        ctx.stroke();
+        ctx.fillStyle = '#4c2d6e'; ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 1.4;
+        ell(0, 0, 12, 7); ctx.fill(); ctx.stroke();
+        // Neck + head
+        ctx.beginPath(); ctx.moveTo(7, -3); ctx.lineTo(12, -11); ctx.lineTo(16, -9); ctx.lineTo(11, -1); ctx.closePath(); ctx.fill();
+        // Glowing branching antlers
+        ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(11, -11); ctx.lineTo(9, -20); ctx.lineTo(5, -23);
+        ctx.moveTo(9, -16); ctx.lineTo(14, -20);
+        ctx.stroke();
+        // Glowing amber eye
+        ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(13, -10, 1.8, 0, TAU); ctx.fill();
+      } else if (a.emoji === '🐗') {
+        // Shadow Boar: stocky bristled plum body, curved ivory tusks, fiery eye
+        ctx.strokeStyle = '#2e1633'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-7, 5); ctx.lineTo(-8 - stride * 3, 11);
+        ctx.moveTo(6, 5);  ctx.lineTo(7 + stride * 3, 11);
+        ctx.stroke();
+        ctx.fillStyle = '#52213d'; ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.5;
+        ell(0, 1, 13, 9); ctx.fill(); ctx.stroke();
+        // Bristle ridge
+        ctx.strokeStyle = '#ff9852'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-8, -7); ctx.lineTo(4, -8); ctx.stroke();
+        // Curved ivory tusk
+        ctx.strokeStyle = '#fef3c7'; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.moveTo(11, 2); ctx.quadraticCurveTo(17, 1, 15, -5); ctx.stroke();
+        // Fiery eye
+        ctx.fillStyle = '#ff4a4a'; ctx.beginPath(); ctx.arc(8, -2, 2, 0, TAU); ctx.fill();
+      } else {
+        // Shadow Hare: agile crouched silhouette, tall twitching ears, fluffy tail
+        ctx.fillStyle = '#e2d4f0'; ctx.beginPath(); ctx.arc(-9, 2, 3.2, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#5b4b7a'; ctx.strokeStyle = '#d8b4fe'; ctx.lineWidth = 1.4;
+        ell(0, 2, 9, 6.5); ctx.fill(); ctx.stroke();
+        // Head
+        ctx.beginPath(); ctx.arc(7, -2, 5.2, 0, TAU); ctx.fill(); ctx.stroke();
+        // Tall ears with lavender inner glow
+        const earTilt = Math.sin(ds.t * 12) * 0.12;
+        ctx.save(); ctx.translate(6, -6); ctx.rotate(earTilt);
+        ctx.fillStyle = '#5b4b7a'; ell(-1, -6, 2.4, 6.5); ctx.fill();
+        ctx.fillStyle = '#f0abfc'; ell(-1, -6, 1.1, 4.2); ctx.fill();
+        ctx.restore();
+        // Glowing eye
+        ctx.fillStyle = '#7cf4ff'; ctx.beginPath(); ctx.arc(9, -3, 1.6, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      if (a.hp < a.maxHp) hpBar(sx, sy - 24 - bob, 34, a.hp / a.maxHp, '#ffbe66');
     }
     // Dropped Animal Parts
     for (const d of ds.drops) {
@@ -1144,41 +1219,213 @@ function drawWorld() {
     }
     for (const u of (G.M.updrafts || [])) {
       const sx = u.x + SKX * u.y, sy = SKY * u.y;
-      if (!inView(sx, sy, 50)) continue;
+      if (!inView(sx, sy, 60)) continue;
       const p = (G.time * 1.8) % 1;
-      ctx.strokeStyle = `rgba(125,245,255,${(1 - p) * 0.85})`; ctx.lineWidth = 2.5;
-      ell(sx, sy - p * 26, u.r * (0.6 + p * 0.5), u.r * 0.4 * (0.6 + p * 0.5)); ctx.stroke();
-      ctx.fillStyle = 'rgba(125,245,255,0.28)'; ell(sx, sy, u.r, u.r * 0.56); ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = `rgba(125,245,255,${(1 - p) * 0.9})`; ctx.lineWidth = 2.6;
+      ell(sx, sy - p * 34, u.r * (0.6 + p * 0.45), u.r * 0.36 * (0.6 + p * 0.45)); ctx.stroke();
+      ctx.fillStyle = 'rgba(125,245,255,0.3)'; ell(sx, sy, u.r, u.r * 0.56); ctx.fill();
+      ctx.strokeStyle = '#7cf4ff'; ctx.lineWidth = 2; ell(sx, sy, u.r, u.r * 0.56); ctx.stroke();
+      ctx.font = '900 11px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#e0fcff';
+      ctx.fillText(`▲ ${u.label || 'UP'}`, sx, sy + 4 - p * 10);
+      ctx.restore();
+    }
+    // Destructible Explosive Magma Barrels
+    for (const b of (G.M.barrels || [])) {
+      if (b.exploded) continue;
+      const sx = b.x + SKX * b.y, sy = SKY * b.y;
+      if (!inView(sx, sy, 48)) continue;
+      const pulse = 0.85 + Math.sin(G.time * 6 + b.x) * 0.15;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255,90,20,0.25)'; ell(sx, sy + 2, b.r * pulse, b.r * 0.58 * pulse); ctx.fill();
+      ctx.strokeStyle = '#ff7b1c'; ctx.lineWidth = 1.8; ell(sx, sy + 2, b.r, b.r * 0.58); ctx.stroke();
+      ctx.font = '900 18px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+      ctx.fillText('🛢️', sx, sy + 5);
+      ctx.restore();
+    }
+    const tracePlat = (shape, cx0, cy0, rx0, ry0) => {
+      ctx.beginPath();
+      if (shape === 'tile') {
+        // Beveled isometric stone tile rectangle
+        ctx.moveTo(cx0 - rx0 * 0.88, cy0 - ry0 * 0.18);
+        ctx.lineTo(cx0 - rx0 * 0.08, cy0 - ry0 * 0.92);
+        ctx.lineTo(cx0 + rx0 * 0.92, cy0 - ry0 * 0.12);
+        ctx.lineTo(cx0 + rx0 * 0.12, cy0 + ry0 * 0.92);
+        ctx.closePath();
+      } else if (shape === 'oct') {
+        // Stepped octagonal ruin pad
+        const c = 0.42;
+        ctx.moveTo(cx0 - rx0 * c, cy0 - ry0);
+        ctx.lineTo(cx0 + rx0 * c, cy0 - ry0);
+        ctx.lineTo(cx0 + rx0, cy0 - ry0 * c);
+        ctx.lineTo(cx0 + rx0, cy0 + ry0 * c);
+        ctx.lineTo(cx0 + rx0 * c, cy0 + ry0);
+        ctx.lineTo(cx0 - rx0 * c, cy0 + ry0);
+        ctx.lineTo(cx0 - rx0, cy0 + ry0 * c);
+        ctx.lineTo(cx0 - rx0, cy0 - ry0 * c);
+        ctx.closePath();
+      } else if (shape === 'hex') {
+        // Hexagonal crystal terrace
+        for (let k = 0; k < 6; k++) {
+          const a = (k * TAU) / 6;
+          const px = cx0 + Math.cos(a) * rx0, py = cy0 + Math.sin(a) * ry0;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else if (shape === 'diamond') {
+        // Sharp diamond sanctuary citadel
+        ctx.moveTo(cx0, cy0 - ry0 * 1.08);
+        ctx.lineTo(cx0 + rx0 * 1.08, cy0);
+        ctx.lineTo(cx0, cy0 + ry0 * 1.08);
+        ctx.lineTo(cx0 - rx0 * 1.08, cy0);
+        ctx.closePath();
+      } else if (shape === 'island') {
+        // Jagged floating sky island silhouette
+        const pts = [[-1.0, -0.1], [-0.72, -0.78], [-0.15, -0.98], [0.48, -0.82], [0.98, -0.26], [0.85, 0.55], [0.22, 0.96], [-0.52, 0.84], [-0.94, 0.38]];
+        pts.forEach(([px, py], idx) => { if (idx === 0) ctx.moveTo(cx0 + px * rx0, cy0 + py * ry0); else ctx.lineTo(cx0 + px * rx0, cy0 + py * ry0); });
+        ctx.closePath();
+      } else {
+        // L10 Crown Summit: winged star-citadel
+        const pts = [[0, -1.12], [0.32, -0.45], [1.18, -0.58], [0.72, 0.12], [0.96, 0.72], [0, 0.95], [-0.96, 0.72], [-0.72, 0.12], [-1.18, -0.58], [-0.32, -0.45]];
+        pts.forEach(([px, py], idx) => { if (idx === 0) ctx.moveTo(cx0 + px * rx0, cy0 + py * ry0); else ctx.lineTo(cx0 + px * rx0, cy0 + py * ry0); });
+        ctx.closePath();
+      }
+    };
+    const plats = G.M.upperPlats || [];
+    // Faint stepping-path energy guide lines connecting L1 -> L2 -> ... -> L10
+    if (plats.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,232,120,0.22)'; ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      for (let i = 0; i < plats.length - 1; i++) {
+        const a = plats[i], b = plats[i + 1];
+        ctx.moveTo(a.x + SKX * a.y, SKY * a.y - a.z);
+        ctx.lineTo(b.x + SKX * b.y, SKY * b.y - b.z);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
     const curLayer = (G.player && G.player.skyLayer) || 0;
-    for (const up of (G.M.upperPlats || [])) {
+    const P = G.player, D = G.dragon;
+    for (const up of plats) {
       const sx = up.x + SKX * up.y, gy = SKY * up.y, sy = gy - up.z;
-      if (!inView(sx, sy, 120)) continue;
+      if (!inView(sx, sy, 150) && !inView(sx, gy, 150)) continue;
       const isCur = up.layer === curLayer;
       const isAbove = up.layer > curLayer;
+      const shape = up.shape || 'oct';
+      const tier = up.layer <= 2 ? 1 : (up.layer <= 5 ? 2 : (up.layer <= 7 ? 3 : 4));
+      const underMe = P && Math.hypot(P.x - up.x, P.y - up.y) <= up.r + 10 && isAbove;
+      // Smart occlusion fade: solid & crisp by default; only fade when player or dragon head is directly underneath
+      let occluded = false;
+      if (isAbove && P) {
+        const psx = P.x + SKX * P.y, psy = SKY * P.y - (P.z || 0);
+        if (Math.hypot(psx - sx, psy - sy) < up.r * 1.05) occluded = true;
+      }
+      if (!occluded && isAbove && D && D.segs && D.segs[0]) {
+        const dsx = D.segs[0].x + SKX * D.segs[0].y, dsy = SKY * D.segs[0].y;
+        if (Math.hypot(dsx - sx, dsy - sy) < up.r * 0.95) occluded = true;
+      }
       ctx.save();
-      // Subtle ground drop-shadow so height above the maze is immediately readable
-      ctx.globalAlpha = isCur ? 0.32 : 0.14;
-      ctx.fillStyle = '#06030a';
-      ell(sx, gy + 4, up.r * 0.85, up.r * 0.45); ctx.fill();
-      // Smart see-through opacity: translucent when above you, crisp & solid when standing on it!
-      ctx.globalAlpha = isCur ? 0.95 : (isAbove ? 0.30 : 0.62);
-      // 3D extruded slab thickness (side wall)
-      const thick = 11;
-      ctx.fillStyle = up.side || '#0f283d';
-      ell(sx, sy + thick, up.r, up.r * 0.56); ctx.fill();
-      // Top surface deck
-      ctx.fillStyle = up.top || '#1e4b6e';
-      ctx.strokeStyle = up.rim || '#7cf4ff';
-      ctx.lineWidth = isCur ? 3.2 : 2.0;
-      ell(sx, sy, up.r, up.r * 0.56); ctx.fill(); ctx.stroke();
-      // Inner carved ring so it reads unmistakably as a walkable platform
-      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1.2;
-      ell(sx, sy, up.r * 0.72, up.r * 0.39); ctx.stroke();
-      // Layer badge (L1..L10) + glowing active indicator
+      const rx = up.r, ry = up.r * 0.56;
+      const thick = tier === 1 ? 16 : (tier === 2 ? 12 : (tier === 3 ? 14 : 13));
+
+      // Vertical dashed tether beam connecting floating platform down to its exact maze footprint
+      if (up.layer <= 4 || underMe) {
+        ctx.strokeStyle = underMe ? 'rgba(124,244,255,0.75)' : 'rgba(255,220,120,0.22)';
+        ctx.lineWidth = underMe ? 2.2 : 1.2;
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath(); ctx.moveTo(sx, gy); ctx.lineTo(sx, sy + thick * 0.8); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // Ground footprint pad (lights up with ▲ JUMP L# when you stand inside it!)
+      ctx.globalAlpha = underMe ? 0.82 : (isCur ? 0.34 : 0.2);
+      ctx.fillStyle = underMe ? 'rgba(124,244,255,0.28)' : '#06030a';
+      tracePlat(shape, sx, gy + 4, rx * 0.86, ry * 0.86); ctx.fill();
+      if (underMe) {
+        ctx.strokeStyle = '#7cf4ff'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.globalAlpha = 0.95; ctx.font = '900 11px system-ui,sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#e0fcff'; ctx.fillText(`▲ JUMP L${up.layer}`, sx, gy - 6);
+      }
+
+      ctx.globalAlpha = occluded ? 0.32 : (isCur ? 1.0 : 0.95);
+
+      // Tier 1 (L1-L2): Short broken stone support pillar anchoring to the ruin below
+      if (tier === 1) {
+        ctx.fillStyle = '#241c29';
+        ctx.fillRect(sx - 10, sy + thick - 2, 20, Math.min(34, up.z * 0.55));
+        ctx.strokeStyle = 'rgba(255,200,140,0.28)'; ctx.lineWidth = 1.2;
+        ctx.strokeRect(sx - 10, sy + thick - 2, 20, Math.min(34, up.z * 0.55));
+      }
+      // Tier 3 (L6-L7): Tall carved background ruin pillar + tattered pennant + underside crystals
+      if (tier === 3) {
+        ctx.fillStyle = '#2d1c47';
+        ctx.fillRect(sx - 8, sy - 44, 16, 44);
+        ctx.strokeStyle = up.rim || '#d08cff'; ctx.lineWidth = 1.2;
+        ctx.strokeRect(sx - 8, sy - 44, 16, 44);
+        ctx.fillStyle = '#ff6b4a';
+        ctx.beginPath();
+        ctx.moveTo(sx + 8, sy - 40);
+        ctx.lineTo(sx + 24 + Math.sin(G.time * 4 + up.layer) * 3, sy - 34);
+        ctx.lineTo(sx + 8, sy - 27);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#67e8f9';
+        for (const cxOff of [-14, 0, 14]) {
+          ctx.beginPath();
+          ctx.moveTo(sx + cxOff - 4, sy + ry * 0.65 + thick * 0.6);
+          ctx.lineTo(sx + cxOff, sy + ry * 0.65 + thick + (cxOff === 0 ? 15 : 10));
+          ctx.lineTo(sx + cxOff + 4, sy + ry * 0.65 + thick * 0.6);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+      // Tier 4 (L8-L10): Orbiting floating rock shards underneath
+      if (tier === 4) {
+        for (let k = 0; k < 3; k++) {
+          const a = G.time * (1.2 + k * 0.25) + k * 2.1 + up.layer;
+          const fx = sx + Math.cos(a) * (rx * 0.9);
+          const fy = sy + thick + 10 + Math.sin(a * 1.4) * 5;
+          ctx.fillStyle = up.layer === 10 ? '#fde047' : (up.rim || '#78b8ff');
+          ctx.beginPath(); ctx.moveTo(fx, fy - 4); ctx.lineTo(fx + 4, fy); ctx.lineTo(fx, fy + 5); ctx.lineTo(fx - 4, fy); ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // Beveled 3D underside slab (matches exact non-oval shape!)
+      ctx.fillStyle = up.side || '#1a1524';
+      tracePlat(shape, sx, sy + thick, rx * 0.96, ry * 0.96); ctx.fill();
+      ctx.strokeStyle = tier >= 2 ? 'rgba(255,215,100,0.48)' : 'rgba(180,150,120,0.38)';
+      ctx.lineWidth = 1.5; ctx.stroke();
+
+      // Main stone top deck (matches exact non-oval shape!)
+      ctx.fillStyle = up.top || '#2d2638';
+      ctx.strokeStyle = isCur ? '#fff4a3' : (tier >= 2 ? '#eab308' : (up.rim || '#a89f91'));
+      ctx.lineWidth = isCur ? 3.2 : (tier >= 3 ? 2.6 : 2.1);
+      tracePlat(shape, sx, sy, rx, ry); ctx.fill(); ctx.stroke();
+
+      // Carved stone tile seams / architectural inner detail
+      if (shape === 'tile') {
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx - rx * 0.48, sy - ry * 0.52); ctx.lineTo(sx + rx * 0.52, sy + ry * 0.42);
+        ctx.moveTo(sx + rx * 0.42, sy - ry * 0.52); ctx.lineTo(sx - rx * 0.38, sy + ry * 0.38);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = up.layer === 10 ? '#fef08a' : (tier >= 2 ? 'rgba(253,224,71,0.52)' : 'rgba(110,200,120,0.45)');
+        ctx.lineWidth = up.layer === 10 ? 2.2 : 1.5;
+        tracePlat(shape, sx, sy, rx * 0.72, ry * 0.72); ctx.stroke();
+      }
+      if (up.layer === 10) {
+        const pulse = 1 + Math.sin(G.time * 4) * 0.06;
+        ctx.strokeStyle = 'rgba(255,240,138,0.68)'; ctx.lineWidth = 2;
+        tracePlat(shape, sx, sy, rx * 1.12 * pulse, ry * 1.12 * pulse); ctx.stroke();
+      }
+
+      // Layer badge (L1..L10) + active indicator
       ctx.font = '900 12px system-ui,sans-serif'; ctx.textAlign = 'center';
-      ctx.fillStyle = up.rim || '#7cf4ff';
-      ctx.fillText(isCur ? `★ L${up.layer} · ${up.name}` : `L${up.layer}`, sx, sy + up.r * 0.34);
+      ctx.fillStyle = isCur ? '#fff8c4' : (up.rim || '#ffe066');
+      const badge = up.layer === 10 ? (isCur ? `👑 L10 · ${up.name}` : '👑 L10') : (isCur ? `★ L${up.layer} · ${up.name}` : `L${up.layer}`);
+      ctx.fillText(badge, sx, sy + ry * 0.58);
       if (!up.taken) {
         const it = ITEMS[up.item];
         ctx.font = '900 18px system-ui,sans-serif'; ctx.fillStyle = '#fff';
@@ -1263,6 +1510,23 @@ function drawWorld() {
   if (G.pet && G.pet.discovered && G.player && !G.player.dead) {
     const pet = G.pet, sc = pet.mods ? (pet.mods.scale || 1) : 1;
     const sx = pet.x + SKX * pet.y, sy = SKY * pet.y;
+    const upCnt = pet.upgrades ? pet.upgrades.length : 0;
+    const evo = upCnt >= 10 ? 3 : (upCnt >= 6 ? 2 : (upCnt >= 3 ? 1 : 0));
+    if (evo > 0) {
+      ctx.save();
+      ctx.strokeStyle = evo === 3 ? '#fde047' : (evo === 2 ? '#c084fc' : '#7cf4ff');
+      ctx.lineWidth = 1.6 + evo * 0.4;
+      ctx.globalAlpha = 0.55 + Math.sin(G.time * 5) * 0.2;
+      ell(sx, sy + 4, 18 + evo * 4, 10 + evo * 2); ctx.stroke();
+      for (let k = 0; k < evo + 1; k++) {
+        const a = G.time * 3.2 + (k * TAU) / (evo + 1);
+        ctx.fillStyle = evo === 3 ? '#fef08a' : (pet.col || '#7cf4ff');
+        ctx.beginPath(); ctx.arc(sx + Math.cos(a) * (18 + evo * 3), sy - 2 + Math.sin(a) * 10, 2.8, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 0.9; ctx.font = '900 9px system-ui,sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff4a3'; ctx.fillText(`★ EVO ${evo}`, sx, sy - 24 * sc);
+      ctx.restore();
+    }
     if (window.DRAGON_PETS && window.DRAGON_PETS.drawPet) window.DRAGON_PETS.drawPet(ctx, pet, sx, sy, sc, G.time);
   }
   if (G.chestReveals && G.chestReveals.length) {
@@ -1843,12 +2107,71 @@ function drawFallCutscene(fc) {
   ctx.restore();
 }
 
+function drawEnhancedHUD() {
+  if (G.state !== 'playing' || !G.player) return;
+  const P = G.player, layer = P.skyLayer || 0;
+  ctx.save();
+  // 1) Dynamic Sky-Layer Weather (L4-L7 golden wind streaks, L8-L10 starlit aurora)
+  if (layer >= 4 && !(G.darkSide && G.darkSide.active)) {
+    const isAurora = layer >= 8;
+    ctx.globalAlpha = isAurora ? 0.22 : 0.14;
+    ctx.strokeStyle = isAurora ? '#7cf4ff' : '#ffe89c';
+    ctx.lineWidth = isAurora ? 2.2 : 1.4;
+    for (let i = 0; i < 6; i++) {
+      const x = ((G.time * (90 + i * 25) + i * 170) % (cw + 120)) - 60;
+      const y = 60 + i * ((ch - 140) / 6);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (isAurora ? 72 : 48), y - (isAurora ? 14 : 6)); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 2) Vertical L1..L10 Elevation Radar on right edge
+  const rx = cw - 22, rt = Math.max(120, ch * 0.26), rh = Math.min(200, ch * 0.34);
+  ctx.fillStyle = 'rgba(10,8,18,0.58)';
+  ctx.fillRect(rx - 8, rt - 10, 16, rh + 20);
+  ctx.strokeStyle = 'rgba(255,220,120,0.35)'; ctx.lineWidth = 1;
+  ctx.strokeRect(rx - 8, rt - 10, 16, rh + 20);
+  for (let l = 0; l <= 10; l++) {
+    const ly = rt + rh - (l / 10) * rh;
+    ctx.fillStyle = l === layer ? '#7cf4ff' : (l === 10 ? '#fde047' : 'rgba(255,255,255,0.28)');
+    ctx.fillRect(rx - (l === layer ? 6 : 3), ly - 1, l === layer ? 12 : 6, 2);
+  }
+  ctx.font = '900 9px system-ui,sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#fde047'; ctx.fillText('L10', rx, rt - 13);
+  ctx.fillStyle = '#7cf4ff'; ctx.fillText(layer > 0 ? `L${layer}` : 'GND', rx, rt + rh + 20);
+
+  // 3) Active Relic Set-Bonus Synergy Badges
+  const syns = [];
+  if (G.stats) {
+    if (G.stats.slowPct > 0 && G.stats.chainLightning > 0) syns.push('❄️⚡ SHATTERSTORM');
+    if (G.stats.burnDps > 0 && G.stats.explosiveRadius > 0) syns.push('🔥💥 INFERNO CORE');
+    if (G.stats.homing > 0 && G.stats.multishot >= 3) syns.push('🎯 SWARM LOCK');
+  }
+  if (syns.length) {
+    ctx.font = '900 10px system-ui,sans-serif'; ctx.textAlign = 'left';
+    syns.forEach((s, i) => {
+      const y = ch - 118 - i * 18;
+      ctx.fillStyle = 'rgba(15,12,28,0.72)'; ctx.fillRect(10, y - 11, 132, 15);
+      ctx.fillStyle = '#ffe878'; ctx.fillText(s, 15, y);
+    });
+  }
+  // 4) Live Ghost Race Split indicator
+  if (G.ghostData && G.ghostData.dur) {
+    const diff = G.ghostData.dur - (G.time || 0);
+    const ahead = diff >= 0;
+    ctx.font = '900 10px system-ui,sans-serif'; ctx.textAlign = 'right';
+    ctx.fillStyle = 'rgba(12,10,24,0.72)'; ctx.fillRect(cw - 142, rt - 38, 128, 18);
+    ctx.fillStyle = ahead ? '#72ffaa' : '#ff7b8a';
+    ctx.fillText(`👻 GHOST ${ahead ? '-' : '+'}${Math.abs(diff).toFixed(1)}s`, cw - 18, rt - 25);
+  }
+  ctx.restore();
+}
+
 let lastScoreVal = -1, lastScoreStr = '⭐ 0', lastCbCnt = -1, lastCbMult = -1, lastCbStr = '';
 let lastFlashStr = '0', dynZoomMult = 1;
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const sh = G.shake, ox = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0, oy = sh > 0.1 ? (Math.random() - 0.5) * sh * 1.6 : 0;
-  if (G.fp.active && G.state !== 'title' && G.M) { renderFirstPerson(ox, oy); drawAnomalyPostFx(0, 0, zoom, false, true); drawOverlay(); }
+  if (G.fp.active && G.state !== 'title' && G.M) { renderFirstPerson(ox, oy); drawAnomalyPostFx(0, 0, zoom, false, true); drawOverlay(); drawEnhancedHUD(); }
   else {
     drawBackground(); if (!G.M) return;
     const targetZm = (G.player && ((G.player.z || 0) > 6 || G.player.onUpper)) ? 0.86 : 1;
@@ -1857,7 +2180,7 @@ function render() {
     const dc = drone ? droneCam() : null, camX = (dc ? dc.cx : G.cam.x) + ox, camY = (dc ? dc.cy : G.cam.y) + oy, curZoom = dc ? dc.z : zoom * dynZoomMult, kk = dpr * curZoom;
     viewL = camX - cw / (2 * curZoom); viewR = camX + cw / (2 * curZoom); viewT = camY - ch / (2 * curZoom); viewB = camY + ch / (2 * curZoom);
     ctx.setTransform(mirror ? -kk : kk, 0, 0, kk, (dpr * cw) / 2 + (mirror ? camX : -camX) * kk, (dpr * ch) / 2 - camY * kk);
-    drawWorld(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawAnomalyPostFx(camX, camY, curZoom, mirror, false); drawOverlay();
+    drawWorld(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); drawAnomalyPostFx(camX, camY, curZoom, mirror, false); drawOverlay(); drawEnhancedHUD();
   }
   const fl = $('flash'), fs = G.flash > 0.01 ? String(Math.round(Math.min(1, G.flash) * 50) / 50) : '0';
   if (fs !== lastFlashStr) { lastFlashStr = fs; fl.style.display = fs === '0' ? 'none' : 'block'; fl.style.opacity = fs; }
